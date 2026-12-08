@@ -585,20 +585,26 @@ automatic choice in place.</p></dd>
 
 <dt id="arg-num-workers">num_workers<a class="anchor" aria-label="anchor" href="#arg-num-workers"></a></dt>
 <dd><p>Number of parallel workers for R-side synthetic
-data generation (default <code>1L</code> = serial). When &gt; 1, uses
-<code><a href="https://future.apply.futureverse.org/reference/future_lapply.html" class="external-link">future.apply::future_lapply</a></code> with a <code><a href="https://future.futureverse.org/reference/multisession.html" class="external-link">future::multisession</a></code> plan
-— fresh R processes (not fork), so it side-steps the macOS
-libtorch fork crash where <code>mclapply</code> children inherit poisoned
-threadpool mutexes. Cross-platform (Linux, macOS, Windows) and
-handles global-variable discovery automatically. Most useful on
+data generation (default <code>1L</code> = serial). When &gt; 1, starts
+<code>num_workers</code> persistent PSOCK R processes (fresh R processes, not
+fork, so it side-steps the macOS libtorch fork crash where
+<code>mclapply</code> children inherit poisoned threadpool mutexes) and
+dispatches batches to them with <code><a href="https://rdrr.io/r/parallel/clusterApply.html" class="external-link">parallel::clusterApply()</a></code>. The
+caller's <code><a href="https://future.futureverse.org/reference/plan.html" class="external-link">future::plan()</a></code> is not changed.
+The catalog and layer settings are sent to each worker once per
+run; each batch sends only the per-sample augmentation specs.
+Workers run the <em>installed</em> classydms (a warning says so when it
+differs from the code loaded in the session) and are stopped when
+the call returns, errors or is interrupted. Cross-platform (Linux,
+macOS, Windows). Most useful on
 GPU / MPS backends where the GPU is otherwise waiting on R
 between batches. A reasonable choice on a chip with N performance
 cores is <code>num_workers = N - 2</code> (leaving a couple cores for the
-GPU's communication threads, BLAS, and the OS). Each worker task
-gets an independent L'Ecuyer-CMRG substream via
-<code>future.seed = TRUE</code> for reproducibility. Requires the <code>future</code>
-and <code>future.apply</code> packages when &gt; 1; falls back to serial with
-a message if either is missing.</p></dd>
+GPU's communication threads, BLAS, and the OS). Each sample gets
+an independent L'Ecuyer-CMRG substream (the same streams
+<code>future.apply::future_lapply(future.seed = TRUE)</code> would assign), so
+output is reproducible for a fixed <code>seed</code> and does not depend on
+<code>num_workers</code> (any value &gt; 1 gives the same batches).</p></dd>
 
 
 <dt id="arg-save-path">save_path<a class="anchor" aria-label="anchor" href="#arg-save-path"></a></dt>

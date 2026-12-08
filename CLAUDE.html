@@ -67,6 +67,8 @@
 │   │                               # dms_denoising_autoencoder
 │   ├── pretrain.R                  # pretrain_autoencoder (batch),
 │   │                               # pretrain_denoising_online (recommended)
+│   ├── pretrain_workers.R          # per-sample pair generation and the
+│   │                               # parallel workers (num_workers &gt; 1)
 │   ├── classify.R                  # build_pretrained_classifier,
 │   │                               # cv_pretrained_oof,
 │   │                               # extract_encoder_features,
@@ -140,18 +142,14 @@
 </ul></div>
 <div class="section level3">
 <h3 id="pretraining">Pretraining<a class="anchor" aria-label="anchor" href="#pretraining"></a></h3>
-<ul><li>
-<strong>Online generation via <code>pretrain_denoising_online</code></strong>: memory cost is constant (one batch at a time) regardless of total samples seen. Lets the model see hundreds of thousands to millions of unique synthetic samples on a laptop. The batch trainer (<code>pretrain_autoencoder</code>) is kept for small-scale experiments and as a clearer reference implementation.</li>
-<li>
-<strong>Gradient clipping</strong> at L2 norm 1.0: prevents outlier batches from destabilizing optimization.</li>
-<li>
-<strong>Fixed validation set</strong> (<code>val_n = 200</code> by default) held constant across epochs: gives a stable progress metric the otherwise-random online training loss can’t provide.</li>
-<li>
-<strong>Every-epoch save</strong> of encoder + autoencoder + manifest: ensures a mid-run crash always leaves recoverable artifacts.</li>
-<li>
-<strong>Periodic numbered checkpoints</strong> (<code>checkpoint_every</code>): roll back to a specific earlier epoch if needed.</li>
-<li>
-<strong><code>resume_from</code> parameter</strong>: pick up training from an interrupted run, inheriting prior loss history. Caveat: Adam moments are NOT restored.</li>
+<ul><li><p><strong>Parallel generation ships inputs once</strong> (<code>R/pretrain_workers.R</code>): <code>num_workers &gt; 1</code> starts persistent PSOCK workers (never fork: libtorch threadpool mutexes don’t survive fork() on macOS), sends the static inputs (<code>pair_cfg</code>: catalog, layer configs, …) to each worker once, and per batch sends only the augment specs plus per-sample L’Ecuyer seeds (the ones <code>future_lapply(future.seed = TRUE)</code> would assign). Never dispatch a closure defined inside <code><a href="reference/pretrain_denoising_online.html">pretrain_denoising_online()</a></code>: it serialises the whole frame (catalog, val_real, model) with every task – that was ~0.5 GiB per worker per batch.</p></li>
+<li><p><strong>Render peaks in place</strong>: add <code>.peak_patch()</code> output to the canvas in the rendering loop’s own scope. <code>Z &lt;- render_peak_local(Z, ...)</code> copies the whole H x W matrix per peak (it was most of the generation time).</p></li>
+<li><p><strong>Online generation via <code>pretrain_denoising_online</code></strong>: memory cost is constant (one batch at a time) regardless of total samples seen. Lets the model see hundreds of thousands to millions of unique synthetic samples on a laptop. The batch trainer (<code>pretrain_autoencoder</code>) is kept for small-scale experiments and as a clearer reference implementation.</p></li>
+<li><p><strong>Gradient clipping</strong> at L2 norm 1.0: prevents outlier batches from destabilizing optimization.</p></li>
+<li><p><strong>Fixed validation set</strong> (<code>val_n = 200</code> by default) held constant across epochs: gives a stable progress metric the otherwise-random online training loss can’t provide.</p></li>
+<li><p><strong>Every-epoch save</strong> of encoder + autoencoder + manifest: ensures a mid-run crash always leaves recoverable artifacts.</p></li>
+<li><p><strong>Periodic numbered checkpoints</strong> (<code>checkpoint_every</code>): roll back to a specific earlier epoch if needed.</p></li>
+<li><p><strong><code>resume_from</code> parameter</strong>: pick up training from an interrupted run, inheriting prior loss history. Caveat: Adam moments are NOT restored.</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="classification">Classification<a class="anchor" aria-label="anchor" href="#classification"></a></h3>
@@ -198,12 +196,6 @@
 </ul></div>
 <div class="section level2">
 <h2 id="potential-optimizations-not-yet-implemented">Potential optimizations (not yet implemented)<a class="anchor" aria-label="anchor" href="#potential-optimizations-not-yet-implemented"></a></h2>
-<div class="section level3">
-<h3 id="parallel-synthetic-data-generation">Parallel synthetic data generation<a class="anchor" aria-label="anchor" href="#parallel-synthetic-data-generation"></a></h3>
-<p>The <code>generate_one_synthetic</code> loop inside <code>pretrain_denoising_online</code>’s <code>generate_batch()</code> is serial in R. On CPU runs this is ~30-40% of wall time. On MPS runs (where GPU forward/backward is fast) it becomes a larger relative fraction — possibly ~50% on M-series Pro/Max chips.</p>
-<p>A fork-based parallelization via <code><a href="https://rdrr.io/r/parallel/mclapply.html" class="external-link">parallel::mclapply</a></code> would give a ~2-4x speedup for the data-generation portion. Implementation: replace the <code>for</code> loop in <code>generate_batch()</code> with <code><a href="https://rdrr.io/r/parallel/mclapply.html" class="external-link">parallel::mclapply</a></code> (Unix/ macOS only; Windows would need <code><a href="https://rdrr.io/r/parallel/clusterApply.html" class="external-link">parallel::parLapply</a></code> and a cluster). Need to be careful about RNG seeding so each fork produces independent samples — <code>mc.set.seed = TRUE</code> handles this.</p>
-<p>Not implemented yet because: (a) on CPU the speedup is partial since torch already parallelizes the bigger chunk; (b) on MPS the run is already fast enough that wall-clock isn’t a blocker; (c) adds platform-specific complexity. Worth revisiting if scaling to &gt;5M synthetic samples or if users on Windows need it.</p>
-</div>
 <div class="section level3">
 <h3 id="larger-batch-sizes-on-mps">Larger batch sizes on MPS<a class="anchor" aria-label="anchor" href="#larger-batch-sizes-on-mps"></a></h3>
 <p>Default <code>batch_size = 32</code>. M-series GPUs (especially M4 Max with 40 GPU cores) can comfortably handle 64 or 128 with substantial throughput gain, because GPU kernel launch overhead amortizes better on bigger batches. Activity Monitor GPU utilization &lt; 70% during training is a signal there’s headroom. Increase batch size, halve <code>steps_per_epoch</code> to keep total sample count constant.</p>

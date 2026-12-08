@@ -554,21 +554,26 @@ pretrain_denoising_online(
 - num_workers:
 
   Number of parallel workers for R-side synthetic data generation
-  (default `1L` = serial). When \> 1, uses
-  [`future.apply::future_lapply`](https://future.apply.futureverse.org/reference/future_lapply.html)
-  with a
-  [`future::multisession`](https://future.futureverse.org/reference/multisession.html)
-  plan — fresh R processes (not fork), so it side-steps the macOS
-  libtorch fork crash where `mclapply` children inherit poisoned
-  threadpool mutexes. Cross-platform (Linux, macOS, Windows) and handles
-  global-variable discovery automatically. Most useful on GPU / MPS
-  backends where the GPU is otherwise waiting on R between batches. A
-  reasonable choice on a chip with N performance cores is
-  `num_workers = N - 2` (leaving a couple cores for the GPU's
-  communication threads, BLAS, and the OS). Each worker task gets an
-  independent L'Ecuyer-CMRG substream via `future.seed = TRUE` for
-  reproducibility. Requires the `future` and `future.apply` packages
-  when \> 1; falls back to serial with a message if either is missing.
+  (default `1L` = serial). When \> 1, starts `num_workers` persistent
+  PSOCK R processes (fresh R processes, not fork, so it side-steps the
+  macOS libtorch fork crash where `mclapply` children inherit poisoned
+  threadpool mutexes) and dispatches batches to them with
+  [`parallel::clusterApply()`](https://rdrr.io/r/parallel/clusterApply.html).
+  The caller's
+  [`future::plan()`](https://future.futureverse.org/reference/plan.html)
+  is not changed. The catalog and layer settings are sent to each worker
+  once per run; each batch sends only the per-sample augmentation specs.
+  Workers run the *installed* classydms (a warning says so when it
+  differs from the code loaded in the session) and are stopped when the
+  call returns, errors or is interrupted. Cross-platform (Linux, macOS,
+  Windows). Most useful on GPU / MPS backends where the GPU is otherwise
+  waiting on R between batches. A reasonable choice on a chip with N
+  performance cores is `num_workers = N - 2` (leaving a couple cores for
+  the GPU's communication threads, BLAS, and the OS). Each sample gets
+  an independent L'Ecuyer-CMRG substream (the same streams
+  `future.apply::future_lapply(future.seed = TRUE)` would assign), so
+  output is reproducible for a fixed `seed` and does not depend on
+  `num_workers` (any value \> 1 gives the same batches).
 
 - save_path:
 
