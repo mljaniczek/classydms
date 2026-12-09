@@ -15,13 +15,13 @@ Source:
 [`DESCRIPTION`](https://github.com/mljaniczek/classydms/blob/main/DESCRIPTION)
 
 Janiczek M (2026). *classydms: GC-DMS Disease Classification via
-Synthetic Pre-Training*. R package version 0.0.0.9000,
+Synthetic Pre-Training*. R package version 0.1.0,
 <https://github.com/mljaniczek/classydms>.
 
     @Manual{,
       title = {classydms: GC-DMS Disease Classification via Synthetic Pre-Training},
       author = {Margaret Janiczek},
       year = {2026},
-      note = {R package version 0.0.0.9000},
+      note = {R package version 0.1.0},
       url = {https://github.com/mljaniczek/classydms},
     }

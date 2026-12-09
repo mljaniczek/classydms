@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,6 +67,8 @@
 │   │                               # dms_denoising_autoencoder
 │   ├── pretrain.R                  # pretrain_autoencoder (batch),
 │   │                               # pretrain_denoising_online (recommended)
+│   ├── noise.R                     # zero-inflated background noise:
+│   │                               # estimate, pool, draw
 │   ├── pretrain_workers.R          # per-sample pair generation and the
 │   │                               # parallel workers (num_workers &gt; 1)
 │   ├── classify.R                  # build_pretrained_classifier,
@@ -130,6 +132,12 @@
 <ul><li>
 <strong>Label-agnostic</strong>: peak distributions are pooled across all samples regardless of class. This is the safeguard against information leakage from the synthetic pretraining stage into downstream classification.</li>
 <li>
+<strong>Peaks are local maxima</strong> (<code><a href="reference/pick_peak_centers.html">pick_peak_centers()</a></code>, NMS within <code>min_sep_rt</code> x <code>min_sep_cv</code>; isolated single pixels are noise). The pre-0.1.0 greedy walk accepted flank pixels, so broad peaks and RT ridges became a “compound” every 8 rows (catalog of 1734 compounds, ~787 peaks per generated image vs ~170 local maxima in a real one).</li>
+<li>
+<strong>Widths are interpolated half-height crossings</strong> (<code><a href="reference/peak_width_at.html">peak_width_at()</a></code>, log-space interpolation, search 30 rows / 10 cols), <code>NA</code> when there is no crossing (shoulder of a taller peak, ridge wider than the search, image edge). Never substitute a width for <code>NA</code>: every consumer filters non-finite sigmas (<code>build_peak_catalog</code> <code>keep_obs</code>, the generators’ valid-index draws).</li>
+<li>
+<strong>Noise is zero-inflated</strong> (<code>R/noise.R</code>): after AsLS clipping and the dust floor, real background is ~all exact zeros. <code>noise$p_nonzero</code> + quantiles of the non-zero values, in floored unnormalized units, pooled across cohorts in <code><a href="reference/merge_peak_params.html">merge_peak_params()</a></code>. Don’t go back to <code>abs(rnorm(mean, sd))</code> per pixel: that made ~63% of pixels clear the floor vs 13-14% of real pixels (peaks included).</li>
+<li>
 <strong>Log-normal fits for sigma and intensity</strong>: right-skewed, positive-only quantities that empirically match the data.</li>
 <li>
 <strong><code>norm_clamp = 10</code> safety bound</strong> on normalized synthetic pixels: rare sparse synthetic images can have near-zero Q_0.95 after log-transform, which would blow up the normalization denominator. The clamp keeps such outliers from destabilizing training.</li>
@@ -178,6 +186,8 @@
 <strong>Encoder mode collapse</strong> — on some runs, only a handful of the 64 encoder channels carry meaningful per-sample variance after GAP. Elastic net then inflates near-zero-variance “phantom” channels into apparent importance. Diagnose by inspecting feature variances: <code>apply(elnet$features, 2, var)</code>. Mitigations: longer pretraining, larger <code>size_jitter</code>, more synthetic diversity.</li>
 <li>
 <strong>Misaligned per-peak vectors in peak_params</strong> — before the <code><a href="reference/validate_peak_params.html">validate_peak_params()</a></code> fix, <code><a href="reference/subset_peak_params.html">subset_peak_params()</a></code> (and <code><a href="reference/holdout_biomarkers.html">holdout_biomarkers()</a></code>) subset only a hand-written list of <code>*_raw</code> fields, leaving <code>rt_seconds_raw</code> / <code>cv_volts_raw</code> full length. Physical-mode catalogs built from subsetted params then clustered on the long vector and read rt_frac / morphology / intensity / sample_idx from the wrong peaks (and included held-out samples). Rule: every field ending in <code>_raw</code> is per-peak and parallel; drop peaks / samples only via <code>.subset_peaks()</code> / <code>.subset_samples()</code>, and end every transform with <code><a href="reference/validate_peak_params.html">validate_peak_params()</a></code>. Also use <code>pp[["n_peaks"]]</code>, not <code>pp$n_peaks</code> — <code>$</code> partially matches <code>n_peaks_detected</code> when <code>n_peaks</code> is absent.</li>
+<li>
+<strong>Named scalars break <code>x["name"]</code> lookups</strong> — <code>centers[j, 1]</code> carries the column name <code>"r"</code>, so <code>c(rt = r_hi - r_lo + 1)</code> was named <code>"rt.r"</code> and <code>w["rt"]</code> was always <code>NA</code>: before 0.1.0 every peak width silently came from the fallback path. Use <code>[[ ]]</code> on named results and strip names from indices (<code><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer()</a></code>).</li>
 <li>
 <strong>R session crashes during long pretrain runs</strong> on Apple Silicon — sometimes due to memory pressure or MPS issues. Mitigations: <code><a href="https://rdrr.io/r/base/gc.html" class="external-link">gc()</a></code> between epochs, every-epoch save, <code>resume_from</code> for recovery.</li>
 </ol></div>

@@ -15,7 +15,7 @@ into the compound centroids rather than producing duplicate entries."></head><bo
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -83,12 +83,22 @@ into the compound centroids rather than producing duplicate entries.</p>
 
 <dt id="arg-min-support-frac">min_support_frac<a class="anchor" aria-label="anchor" href="#arg-min-support-frac"></a></dt>
 <dd><p>Support threshold. Applies to the combined
-sample set — a compound must span at least this fraction of the
+sample set – a compound must span at least this fraction of the
 total N samples.</p></dd>
 
 
 <dt id="arg-min-cluster-size">min_cluster_size<a class="anchor" aria-label="anchor" href="#arg-min-cluster-size"></a></dt>
 <dd><p>Minimum peaks per cluster.</p></dd>
+
+
+<dt id="arg-coord-mode">coord_mode<a class="anchor" aria-label="anchor" href="#arg-coord-mode"></a></dt>
+<dd><p><code>"fraction"</code> (default) clusters on
+<code>rt_loc_raw</code> / <code>cv_loc_raw</code>; <code>"physical"</code> clusters on
+<code>rt_seconds_raw</code> / <code>cv_volts_raw</code> (requires <code><a href="estimate_peak_params.html">estimate_peak_params()</a></code>
+to have been given <code>time_axes</code> / <code>cv_axes</code>). Either way the catalog
+stores fraction positions (<code>rt_frac</code>, <code>cv_frac</code>, <code>*_frac_obs</code>) and,
+when available, physical ones (<code>rt_seconds</code>, <code>cv_volts</code>,
+<code>rt_seconds_obs</code>, <code>cv_volts_obs</code>), all from the same member peaks.</p></dd>
 
 
 <dt id="arg-align">align<a class="anchor" aria-label="anchor" href="#arg-align"></a></dt>

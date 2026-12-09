@@ -11,7 +11,7 @@ of shape (N, 1, H, W)."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -86,7 +86,8 @@ of shape <code>(N, 1, H, W)</code>.</p>
 
 
 <dt id="arg-add-noise">add_noise<a class="anchor" aria-label="anchor" href="#arg-add-noise"></a></dt>
-<dd><p>If TRUE, add spatially-varying background noise.</p></dd>
+<dd><p>If TRUE, add background noise drawn from
+<code>params$noise</code> (see <code><a href="estimate_peak_params.html">estimate_peak_params()</a></code>).</p></dd>
 
 
 <dt id="arg-size-jitter">size_jitter<a class="anchor" aria-label="anchor" href="#arg-size-jitter"></a></dt>
@@ -145,9 +146,11 @@ behavior; wider peaks and higher intensity are uncorrelated).</p></dd>
 
 
 <dt id="arg-noise-scale">noise_scale<a class="anchor" aria-label="anchor" href="#arg-noise-scale"></a></dt>
-<dd><p>Multiplier applied to <code>params$noise$sd</code> at
-generation time. Default <code>1.0</code> uses the estimated real-cohort
-noise level. Larger values corrupt the input more aggressively,
+<dd><p>Multiplier on the background noise values at
+generation time: the non-zero values of the zero-inflated noise
+model (not the share of pixels that are non-zero), or the SD for
+legacy <code>params</code> that carry only <code>noise$mean</code> / <code>noise$sd</code>.
+Default <code>1.0</code> uses the estimated real-cohort noise level. Larger values corrupt the input more aggressively,
 which is a useful regularization knob for the denoising
 autoencoder (Vincent et al. 2008): too little corruption lets
 the encoder pass the input through with minimal compression;

@@ -3,12 +3,12 @@
 extracts empirical distributions of: number of peaks per sample, peak
 locations (as fractions of image dimensions), peak widths (sigma_RT,
 sigma_CV) measured at frac_height height and converted to Gaussian
-sigmas, peak intensities, and background noise mean / SD. Widths are
+sigmas, peak intensities, and the background noise. Widths are
 fitted to log-normal distributions."><meta property="og:description" content="Pools all samples (cases and controls together; no labels used) and
 extracts empirical distributions of: number of peaks per sample, peak
 locations (as fractions of image dimensions), peak widths (sigma_RT,
 sigma_CV) measured at frac_height height and converted to Gaussian
-sigmas, peak intensities, and background noise mean / SD. Widths are
+sigmas, peak intensities, and the background noise. Widths are
 fitted to log-normal distributions."></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
@@ -17,7 +17,7 @@ fitted to log-normal distributions."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,7 +55,7 @@ fitted to log-normal distributions."></head><body>
 extracts empirical distributions of: number of peaks per sample, peak
 locations (as fractions of image dimensions), peak widths (sigma_RT,
 sigma_CV) measured at <code>frac_height</code> height and converted to Gaussian
-sigmas, peak intensities, and background noise mean / SD. Widths are
+sigmas, peak intensities, and the background noise. Widths are
 fitted to log-normal distributions.</p>
     </div>
 
@@ -71,6 +71,9 @@ fitted to log-normal distributions.</p>
 <span>  min_sep_rt <span class="op">=</span> <span class="fl">8</span>,</span>
 <span>  min_sep_cv <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  grid <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  max_radius_rt <span class="op">=</span> <span class="fl">30L</span>,</span>
+<span>  max_radius_cv <span class="op">=</span> <span class="fl">10L</span>,</span>
+<span>  peak_detection <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"nms"</span>, <span class="st">"greedy"</span><span class="op">)</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -80,11 +83,18 @@ fitted to log-normal distributions.</p>
 
 
 <dl><dt id="arg-z-list">Z_list<a class="anchor" aria-label="anchor" href="#arg-z-list"></a></dt>
-<dd><p>List of trimmed, normalized intensity matrices (real data).</p></dd>
+<dd><p>List of trimmed intensity matrices (real data), in the
+units synthetic images should have before normalization (floored,
+unnormalized; see Details on noise).</p></dd>
 
 
 <dt id="arg-z-pretrim-list">Z_pretrim_list<a class="anchor" aria-label="anchor" href="#arg-z-pretrim-list"></a></dt>
 <dd><p>Optional list of pre-dust-threshold matrices.</p></dd>
+
+
+<dt id="arg-time-axes-cv-axes">time_axes, cv_axes<a class="anchor" aria-label="anchor" href="#arg-time-axes-cv-axes"></a></dt>
+<dd><p>Optional per-sample RT (seconds) and CV (volts)
+axes; supplied by <code>grid</code> when given.</p></dd>
 
 
 <dt id="arg-top-k">top_k<a class="anchor" aria-label="anchor" href="#arg-top-k"></a></dt>
@@ -108,6 +118,18 @@ resampled onto (<code><a href="resample_to_grid.html">resample_to_grid()</a></co
 generators place peaks from seconds / volts through it.</p></dd>
 
 
+<dt id="arg-max-radius-rt-max-radius-cv">max_radius_rt, max_radius_cv<a class="anchor" aria-label="anchor" href="#arg-max-radius-rt-max-radius-cv"></a></dt>
+<dd><p>Furthest a half-height crossing is
+searched for either side of the apex (default 30 rows, 10 columns;
+real GC-DMS peaks are about sigma 8 rows, FWHM 19).</p></dd>
+
+
+<dt id="arg-peak-detection">peak_detection<a class="anchor" aria-label="anchor" href="#arg-peak-detection"></a></dt>
+<dd><p><code>"nms"</code> (default) or <code>"greedy"</code> (pre-0.1.0
+behaviour, for reproducing old peak tables only); see
+<code><a href="pick_peak_centers.html">pick_peak_centers()</a></code>.</p></dd>
+
+
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
 <dd><p>Whether to print diagnostic messages (default TRUE).</p></dd>
 
@@ -125,13 +147,36 @@ and <code>sample_names</code> is <code>names(Z_list)</code> for lookup. <code>da
 dims, which the generators use to place fraction positions on a
 centre-padded canvas. These enable
 per-sample analyses (e.g. sample-level shift/clustering) without
-changing existing callers.</p>
+changing existing callers. <code>sigma_rt_raw</code> / <code>sigma_cv_raw</code> may be
+<code>NA</code> (width not measurable). <code>noise</code> is a list with <code>model = "zero_inflated"</code>, <code>p_nonzero</code>, <code>probs</code>, <code>quantiles</code>, <code>n_background</code>,
+<code>n_nonzero</code>, and the legacy <code>mean</code> / <code>sd</code> of the non-zero
+background values.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>If <code>Z_pretrim_list</code> is provided (pre-dust-threshold matrices), peak
-width measurement uses the pre-thresholded data as a fallback to
-preserve peak flanks that the dust thresholding zeroed out.</p>
+    <p><strong>Peaks</strong> are the local maxima found by <code><a href="pick_peak_centers.html">pick_peak_centers()</a></code>:
+non-maximum suppression within <code>min_sep_rt</code> rows and <code>min_sep_cv</code>
+columns, strongest <code>top_k</code> kept. <code>peak_detection = "greedy"</code> restores
+the pre-0.1.0 detector, which also accepted non-maximum pixels on the
+flanks of broad peaks.</p>
+<p><strong>Widths</strong> are interpolated <code>frac_height</code> crossings either side of the
+apex (<code><a href="peak_width_at.html">peak_width_at()</a></code>), searched up to <code>max_radius_rt</code> rows and
+<code>max_radius_cv</code> columns, and converted to a Gaussian sigma for that
+height (<code>width / (2 sqrt(2 log(1 / frac_height)))</code>). A peak with no
+crossing on an axis (search radius or image edge reached, or the
+profile rises into a taller peak) gets <code>NA</code> on that axis; it stays in
+the per-peak vectors, and catalog building and the generators skip
+its widths. The verbose output reports the NA rate. If
+<code>Z_pretrim_list</code> is provided (pre-dust-threshold matrices), widths are
+measured on it, so flanks the dust threshold zeroed out still count.</p>
+<p><strong>Noise</strong> is measured on the background: every pixel outside 1.5x
+each peak's width either side of its apex (the search radius when the
+width is <code>NA</code>). After baseline clipping and the dust floor most of it
+is exactly zero, so <code>noise</code> records the share of background pixels
+that are non-zero (<code>p_nonzero</code>) and the quantiles of the non-zero
+values (<code>quantiles</code> at <code>probs</code>), in the units of <code>Z_list</code>. Estimate on
+the matrices the generators should resemble before normalization
+(floored, unnormalized).</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

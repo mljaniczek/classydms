@@ -42,7 +42,7 @@ generate_one_synthetic_from_catalog(
 
 - add_noise:
 
-  Whether to add folded-Normal background noise.
+  Whether to add background noise (see `noise_scale`).
 
 - size_jitter:
 
@@ -54,7 +54,11 @@ generate_one_synthetic_from_catalog(
 
 - noise_scale:
 
-  Multiplier on `catalog$noise$sd`. Default `1.0`.
+  Multiplier on the background noise values. With the zero-inflated
+  noise model (catalogs built with classydms \>= 0.1.0) it scales the
+  non-zero values, not the share of pixels that are non-zero; with
+  legacy noise (`noise$mean` / `noise$sd` only) it scales the SD.
+  Default `1.0`.
 
 - prevalence_override:
 
@@ -72,6 +76,35 @@ generate_one_synthetic_from_catalog(
 
   Optional integer vector of compound_ids to include; `NULL` (default)
   uses every catalog compound.
+
+- peak_shape:
+
+  One of `"gaussian"` (default), `"emg"`, or `"mix"`. Selects the
+  per-peak shape family:
+
+  - `"gaussian"` – symmetric Gaussian on both axes. Preserves previous
+    behavior exactly.
+
+  - `"emg"` – bi-Gaussian along RT (symmetric on the left of the peak
+    center, tail-stretched on the right). CV stays symmetric.
+    Approximates the asymmetric shape of real GC peaks (sharp leading
+    edge, gentle trailing edge). Tau (right-side widening factor) drawn
+    per peak from `emg_tau_range`.
+
+  - `"mix"` – per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
+    Gaussian. Gives a natural mix of symmetric and asymmetric peaks per
+    sample. Recommended when transitioning from pure-Gaussian to EMG
+    since real cohorts have both.
+
+- emg_tau_range:
+
+  Length-2 numeric range for the EMG tau parameter (right-side sigma
+  widening factor). Default `c(0.2, 0.8)` corresponds to right side
+  20-80% wider than left. Drawn per peak uniformly.
+
+- emg_mix_prob:
+
+  Probability of EMG shape per peak in `"mix"` mode. Default `0.3`.
 
 ## Value
 

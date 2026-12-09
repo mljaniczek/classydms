@@ -34,12 +34,22 @@ build_universal_catalog(
 
 - min_support_frac:
 
-  Support threshold. Applies to the combined sample set — a compound
+  Support threshold. Applies to the combined sample set – a compound
   must span at least this fraction of the total N samples.
 
 - min_cluster_size:
 
   Minimum peaks per cluster.
+
+- coord_mode:
+
+  `"fraction"` (default) clusters on `rt_loc_raw` / `cv_loc_raw`;
+  `"physical"` clusters on `rt_seconds_raw` / `cv_volts_raw` (requires
+  [`estimate_peak_params()`](https://mljaniczek.github.io/classydms/reference/estimate_peak_params.md)
+  to have been given `time_axes` / `cv_axes`). Either way the catalog
+  stores fraction positions (`rt_frac`, `cv_frac`, `*_frac_obs`) and,
+  when available, physical ones (`rt_seconds`, `cv_volts`,
+  `rt_seconds_obs`, `cv_volts_obs`), all from the same member peaks.
 
 - align:
 

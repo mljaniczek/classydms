@@ -121,7 +121,7 @@ pretrain_denoising_online(
   normalization. Matches the dust thresholding applied to real data via
   [`baseline_basement()`](https://mljaniczek.github.io/classydms/reference/baseline_basement.md)
   so synthetic and real samples have the same sparsity profile entering
-  the encoder. **Default `0.01`** — was `0` previously, which produced
+  the encoder. **Default `0.01`** – was `0` previously, which produced
   dense synthetic Z matrices that mismatched real (baseline_basement'ed)
   validation samples and pushed the encoder toward feature collapse. Set
   to `0` to disable. If your real preprocessing uses a different
@@ -167,18 +167,28 @@ pretrain_denoising_online(
 
 - noise_scale:
 
-  Passed to
-  [`generate_one_synthetic()`](https://mljaniczek.github.io/classydms/reference/generate_one_synthetic.md).
-  Multiplier on the noise SD used at synthesis time. `1.0` (default)
-  uses real-cohort noise levels; larger values increase the corruption
-  the denoising autoencoder must learn to remove, which typically
-  improves encoder feature quality up to some optimum (Vincent et al.
-  2008). Sweep `c(1, 3, 5, 10)` and pick the largest value that doesn't
-  degrade real-validation MSE. Accepts a **length-2 vector**
+  Passed to the generators. Multiplier on the background noise values at
+  synthesis time (the non-zero values of the zero-inflated noise model,
+  not how many pixels are non-zero; the SD for legacy catalogs). `1.0`
+  (default) uses real-cohort noise levels; larger values increase the
+  corruption the denoising autoencoder must learn to remove, which
+  typically improves encoder feature quality up to some optimum (Vincent
+  et al. 2008). Sweep `c(1, 3, 5, 10)` and pick the largest value that
+  doesn't degrade real-validation MSE. Accepts a **length-2 vector**
   `c(min, max)` to draw a fresh noise scale per sample uniformly from
-  that range — teaches the encoder to handle varying real-instrument
+  that range – teaches the encoder to handle varying real-instrument
   noise levels rather than assuming a fixed floor. Recommended range for
   the "wild" recipe: `c(1.0, 3.0)`.
+
+- catalog:
+
+  Optional `peak_catalog`
+  ([`build_peak_catalog()`](https://mljaniczek.github.io/classydms/reference/build_peak_catalog.md)
+  /
+  [`build_universal_catalog()`](https://mljaniczek.github.io/classydms/reference/build_universal_catalog.md));
+  pass it or `peak_params`. Synthetic images are generated from it; it
+  is required for the three-layer path (`anchor_ids`, `variable_config`,
+  `contamination_config`).
 
 - anchor_ids:
 
@@ -229,7 +239,7 @@ pretrain_denoising_online(
   `contamination_config` (say 30–100 peaks, intensity 0.3–1.0) and
   `noise_scale` bumped ~2×. This teaches the encoder to strip apparatus
   contamination and unfamiliar peaks while preserving the catalog
-  compound structure — the actual denoising objective the training loss
+  compound structure – the actual denoising objective the training loss
   is measuring. Layers can't appear in both vectors; naming a layer
   whose config is `NULL` produces a warning.
 
@@ -237,16 +247,16 @@ pretrain_denoising_online(
 
   Optional named list of regime weights giving stochastic per-sample
   variation in contamination level. Currently uses fixed scale
-  multipliers: `clean = 0x`, `light = 0.3x`, `heavy = 1x` — where the
+  multipliers: `clean = 0x`, `light = 0.3x`, `heavy = 1x` – where the
   multiplier scales BOTH `contamination_config$n_per_sample` and
   `intensity_range`. Weights normalize automatically. Example:
   `contamination_schedule = list(clean = 0.3, light = 0.4, heavy = 0.3)`
   makes 30% of samples clean, 40% lightly contaminated, 30% heavily
   contaminated. Prevents the encoder from overfitting to "always messy"
-  — real skin GC-DMS ranges from clean to messy per subject, and the
+  – real skin GC-DMS ranges from clean to messy per subject, and the
   encoder should generalize to both extremes. Requires
   `contamination_config` (the config to scale) and `anchor_ids` (the
-  three-layer path). `NULL` (default) disables scheduling — every sample
+  three-layer path). `NULL` (default) disables scheduling – every sample
   uses the full `contamination_config`.
 
 - mask_config:
@@ -255,8 +265,8 @@ pretrain_denoising_online(
   zeros out random rectangles from the NOISY input only (target
   unchanged), forcing the encoder to reconstruct the masked regions from
   surrounding context. Fields: `n_rects = c(min, max)` (default
-  `c(3L, 5L)`) — how many rectangles per sample, drawn uniformly;
-  `size_frac = c(min, max)` (default `c(0.05, 0.15)`) — each rectangle's
+  `c(3L, 5L)`) – how many rectangles per sample, drawn uniformly;
+  `size_frac = c(min, max)` (default `c(0.05, 0.15)`) – each rectangle's
   area as a fraction of image size, drawn uniformly per rectangle.
   Aspect ratio is randomized per rectangle in `[0.5, 2.0]`. `NULL`
   (default) disables masking. Regularizes against
@@ -304,24 +314,24 @@ pretrain_denoising_online(
 - baseline_drift_config:
 
   Optional list controlling smooth low-frequency baseline drift added to
-  the NOISY input only (clean target untouched — this is corruption the
+  the NOISY input only (clean target untouched – this is corruption the
   encoder must strip, teaching it to ignore residual baseline that AsLS
   didn't fully remove). Fields:
 
-  - `prob` (default `0.3`) — Bernoulli fraction of samples that get
+  - `prob` (default `0.3`) – Bernoulli fraction of samples that get
     baseline drift.
 
-  - `direction` (`"rt"`, `"cv"`, or `"both"`, default `"rt"`) — axis of
+  - `direction` (`"rt"`, `"cv"`, or `"both"`, default `"rt"`) – axis of
     variation. `"both"` adds an outer sum of two 1D drifts. May be a
-    subset e.g. `c("rt", "cv")` — one sampled per sample.
+    subset e.g. `c("rt", "cv")` – one sampled per sample.
 
-  - `shape` (`"polynomial"` or `"sinusoid"`, default `"polynomial"`) —
+  - `shape` (`"polynomial"` or `"sinusoid"`, default `"polynomial"`) –
     smooth 1D function family.
 
-  - `order` (default `c(2L, 4L)`) — polynomial-order range; per sample
+  - `order` (default `c(2L, 4L)`) – polynomial-order range; per sample
     an integer is drawn from this range (ignored for sinusoid).
 
-  - `amplitude` (default `c(0.02, 0.10)`) — peak-to-peak amplitude range
+  - `amplitude` (default `c(0.02, 0.10)`) – peak-to-peak amplitude range
     as a fraction of image intensity units; drawn per sample.
 
 - val_real:
@@ -360,7 +370,7 @@ pretrain_denoising_online(
   projection layer added). Wider examples:
   `c(16L, 32L, 64L, 128L, 128L)` for 128-dim latent;
   `c(16L, 32L, 64L, 128L, 256L)` for 256-dim latent (adds a 1x1
-  projection on top). Same 32x/4x RT/CV spatial downsample regardless —
+  projection on top). Same 32x/4x RT/CV spatial downsample regardless –
   only channel counts differ. Downstream classifier and feature
   extractor auto-detect the latent dim from the trained encoder, so no
   other args need updating.
@@ -369,14 +379,14 @@ pretrain_denoising_online(
 
   Channel-dropout probability for the encoder (see
   [`dms_encoder()`](https://mljaniczek.github.io/classydms/reference/dms_encoder.md)).
-  Applied via `nn_dropout2d` between residual block groups — whole
+  Applied via `nn_dropout2d` between residual block groups – whole
   feature-map channels are zeroed independently with probability
   `encoder_dropout`. Standard regularization to reduce overfit to the
   synthetic distribution and improve transferability of encoder features
   to real data. Default `0.0` disables dropout (backward-compatible).
   Recommended try-values `0.1` and `0.2` when real-validation MSE
   plateaus or begins rising past a certain epoch. Decoder is left clean
-  — only encoder-side matters for downstream transfer. Dropout is
+  – only encoder-side matters for downstream transfer. Dropout is
   training-only; encoder\$eval() disables it for feature extraction and
   inference automatically.
 
@@ -385,7 +395,7 @@ pretrain_denoising_online(
   Per-sample Bernoulli drop probability applied to the anchor set before
   rendering. Each sample, each anchor compound is independently dropped
   with this probability; surviving anchors fire as usual. Default `0.0`
-  — all anchors always fire (backward-compatible). Recommended
+  – all anchors always fire (backward-compatible). Recommended
   `0.1`–`0.2` to simulate real subject-to-subject compound absence.
 
 - anchor_draw:
@@ -409,7 +419,7 @@ pretrain_denoising_online(
 - affine_shift_prob:
 
   Bernoulli probability that any given sample (or group; see
-  `shift_group_size`) gets an affine shift. Default `1.0` — every sample
+  `shift_group_size`) gets an affine shift. Default `1.0` – every sample
   when `affine_shift_rt`/`cv` \> 0. Set to e.g. `0.6` to have 40% of
   samples receive NO shift (better mimics real acquisition where most
   runs are well-aligned and only some drift).
@@ -420,18 +430,18 @@ pretrain_denoising_online(
   to the NOISY input on a fraction of samples. Simulates thermal /
   electrical acquisition artifacts. Fields:
 
-  - `prob` (default `0.2`) — Bernoulli fraction of samples that get
+  - `prob` (default `0.2`) – Bernoulli fraction of samples that get
     stripe noise this batch.
 
-  - `direction` (`"rt"` or `"cv"`, default `"rt"`) — direction along
+  - `direction` (`"rt"` or `"cv"`, default `"rt"`) – direction along
     which the noise is 1-D correlated. `"rt"` gives horizontal bands
     (one noise value per row, tiled across cols); `"cv"` gives vertical
     bands.
 
-  - `intensity` (default `c(0.05, 0.15)`) — length-2 SD range for the
+  - `intensity` (default `c(0.05, 0.15)`) – length-2 SD range for the
     1-D noise. Drawn uniformly per sample.
 
-  - `grouped` (default `FALSE`) — when `TRUE`, the stripe amplitude AND
+  - `grouped` (default `FALSE`) – when `TRUE`, the stripe amplitude AND
     pattern are drawn once per shift group (see `shift_group_size`) and
     shared across all samples in that group, so a whole "acquisition
     session" gets the same stripe. Applied to noisy only (before dust
@@ -443,11 +453,11 @@ pretrain_denoising_online(
   identically to clean and noisy. Simulates column-condition drift where
   later peaks shift more than early peaks. Fields:
 
-  - `strength` (default `0.02`) — fractional shift at the LAST row
+  - `strength` (default `0.02`) – fractional shift at the LAST row
     (`s * H` pixels). Linear ramp from 0 at row 1. Sign is randomized
     per sample. `|strength|` must be `< 0.5`.
 
-  - `prob` (default `1.0`) — Bernoulli fraction of samples that get
+  - `prob` (default `1.0`) – Bernoulli fraction of samples that get
     warped. Nearest-neighbor row indexing (O(H) per sample).
 
 - variable_source_peak_params:
@@ -458,7 +468,7 @@ pretrain_denoising_online(
   [`generate_one_synthetic()`](https://mljaniczek.github.io/classydms/reference/generate_one_synthetic.md)
   instead of the default catalog-clustered path. When provided, each
   sample's variable layer is generated by bootstrapping real observed
-  peaks from this bundle — real per-peak morphology, empirical location
+  peaks from this bundle – real per-peak morphology, empirical location
   distribution, coupled `(sigma_rt, sigma_cv, intensity)` triples. Peak
   count is driven by `variable_source_peak_params$n_peaks$mean/sd` (each
   sample draws a count from that Normal). Bypasses `variable_config`
@@ -472,16 +482,16 @@ pretrain_denoising_online(
   One of `"gaussian"` (default), `"emg"`, or `"mix"`. Selects the
   per-peak shape family:
 
-  - `"gaussian"` — symmetric Gaussian on both axes. Preserves previous
+  - `"gaussian"` – symmetric Gaussian on both axes. Preserves previous
     behavior exactly.
 
-  - `"emg"` — bi-Gaussian along RT (symmetric on the left of the peak
+  - `"emg"` – bi-Gaussian along RT (symmetric on the left of the peak
     center, tail-stretched on the right). CV stays symmetric.
     Approximates the asymmetric shape of real GC peaks (sharp leading
     edge, gentle trailing edge). Tau (right-side widening factor) drawn
     per peak from `emg_tau_range`.
 
-  - `"mix"` — per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
+  - `"mix"` – per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
     Gaussian. Gives a natural mix of symmetric and asymmetric peaks per
     sample. Recommended when transitioning from pure-Gaussian to EMG
     since real cohorts have both.
@@ -594,7 +604,7 @@ pretrain_denoising_online(
   `clean_layers`, `noise_layers`, `mask_config`, `affine_shift_rt/cv`,
   `shift_group_size`, `baseline_drift_config`) should match the original
   run. Values that differ trigger a warning on load listing the
-  mismatches — training continues with the CURRENT-call values, but the
+  mismatches – training continues with the CURRENT-call values, but the
   model was trained so far under the manifest values. To resume
   identically, read the manifest and copy its `hyperparams` list:
 
@@ -614,7 +624,7 @@ pretrain_denoising_online(
       the same hp list, so scalar/range detection re-runs cleanly).
 
   2.  `epochs` and `save_path` are the two things you typically override
-      at resume time — the former to extend training past the original
+      at resume time – the former to extend training past the original
       target, the latter to overwrite the same encoder file.
 
 - seed:

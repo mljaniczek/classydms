@@ -47,11 +47,11 @@ pick_catalog_biomarkers(
 
 ## Value
 
-Integer vector of length `n_biomarkers` — the selected compound_ids.
+Integer vector of length `n_biomarkers` – the selected compound_ids.
 
 ## Details
 
-Unlike the peak_params version, no "protect radius" is needed — catalog
+Unlike the peak_params version, no "protect radius" is needed – catalog
 compounds already sit at discrete positions with no overlap between
 them, so background compounds (all the non-selected entries) can't land
 in biomarker regions.

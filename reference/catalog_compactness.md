@@ -1,12 +1,12 @@
 # Compactness diagnostic for a peak catalog
 
 Reports statistics that reveal whether the clustering radius is set
-correctly. The key statistic is `median_obs_per_sample` — the typical
+correctly. The key statistic is `median_obs_per_sample` – the typical
 number of pool peaks each compound catches per sample. A well-clustered
 catalog has this near 1.0 (each real compound contributes one peak per
 sample on average). Values noticeably above 1.0 mean the clusters are
 wide enough to catch multiple distinct peaks from the same sample,
-indicating over-merging — a looser eps than the true compound-position
+indicating over-merging – a looser eps than the true compound-position
 separation.
 
 ## Usage

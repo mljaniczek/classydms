@@ -19,7 +19,7 @@ overrides, providing the classifier signal."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -101,7 +101,7 @@ compounds present across all sources.</p></dd>
 <dt id="arg-biomarker-min-prevalence">biomarker_min_prevalence<a class="anchor" aria-label="anchor" href="#arg-biomarker-min-prevalence"></a></dt>
 <dd><p>Minimum catalog prevalence for a
 non-anchor compound to be eligible as a biomarker. Default <code>0.05</code>
-— screens out ultra-rare compounds that may be jitter artifacts.</p></dd>
+– screens out ultra-rare compounds that may be jitter artifacts.</p></dd>
 
 
 <dt id="arg-min-intensity-quantile">min_intensity_quantile<a class="anchor" aria-label="anchor" href="#arg-min-intensity-quantile"></a></dt>
@@ -134,7 +134,7 @@ recording how many anchor compounds were identified. Pass to
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Non-biomarker, non-anchor compounds keep their catalog empirical
-prevalence (heterogeneous — some rare, some moderately common).</p>
+prevalence (heterogeneous – some rare, some moderately common).</p>
 <p>Biomarkers are picked from BELOW the anchor threshold so the signal
 stands out against the invariant backdrop. Filtering to top
 <code>min_intensity_quantile</code> (default 0.95) ensures they are strong

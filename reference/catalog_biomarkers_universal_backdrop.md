@@ -46,7 +46,7 @@ catalog_biomarkers_universal_backdrop(
 - biomarker_min_prevalence:
 
   Minimum catalog prevalence for a non-anchor compound to be eligible as
-  a biomarker. Default `0.05` — screens out ultra-rare compounds that
+  a biomarker. Default `0.05` – screens out ultra-rare compounds that
   may be jitter artifacts.
 
 - min_intensity_quantile:
@@ -79,7 +79,7 @@ identified. Pass to
 ## Details
 
 Non-biomarker, non-anchor compounds keep their catalog empirical
-prevalence (heterogeneous — some rare, some moderately common).
+prevalence (heterogeneous – some rare, some moderately common).
 
 Biomarkers are picked from BELOW the anchor threshold so the signal
 stands out against the invariant backdrop. Filtering to top

@@ -1,9 +1,12 @@
 # Measure peak width at a fraction of peak height (FWHM-style)
 
-Scans outward from a peak center along rows and columns until the
-intensity drops below `frac_height` times the center value, returning
-the width in pixels along each axis. Bounded by `max_radius_*` to
-prevent walking into adjacent peaks.
+Walks outward from a peak apex along its row and column until the
+intensity first drops below `frac_height` times the apex value, and
+interpolates the crossing between the last pixel at or above that level
+and the first one below it (in log intensity, which is exact for a
+Gaussian flank; linearly when the outer pixel is zero). The width along
+each axis is the distance between its two crossings, in (fractional)
+pixels.
 
 ## Usage
 
@@ -14,8 +17,8 @@ peak_width_at(
   c0,
   frac_height = 0.5,
   eps = 0,
-  max_radius_rt = Inf,
-  max_radius_cv = Inf
+  max_radius_rt = 30L,
+  max_radius_cv = 10L
 )
 ```
 
@@ -27,7 +30,7 @@ peak_width_at(
 
 - r0, c0:
 
-  Peak center indices (1-based).
+  Peak apex indices (1-based).
 
 - frac_height:
 
@@ -36,12 +39,20 @@ peak_width_at(
 
 - eps:
 
-  Floor below which intensities are treated as zero.
+  Apex floor: apexes at or below it give `NA` widths.
 
 - max_radius_rt, max_radius_cv:
 
-  Maximum walk distance per axis.
+  Furthest a crossing is searched for on each side of the apex, in
+  pixels (defaults 30 rows, 10 columns).
 
 ## Value
 
-Named numeric vector with `rt` and `cv` widths in pixels.
+Named numeric vector `c(rt = , cv = )` of widths in pixels.
+
+## Details
+
+A side has no crossing, and the width on that axis is `NA`, when the
+walk reaches the image edge or `max_radius_*` pixels first, or meets a
+pixel taller than the apex (the profile runs into a taller peak). `NA`
+means "not measurable", never a substitute width.

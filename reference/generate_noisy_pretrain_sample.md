@@ -75,7 +75,7 @@ generate_noisy_pretrain_sample(
     bounds. Default `c(0.3, 1.0)` (variable compounds slightly dimmer
     than anchors on average).
 
-  - `exclude_anchors`: `TRUE` (default) — remove every compound in
+  - `exclude_anchors`: `TRUE` (default) – remove every compound in
     `anchor_ids` from the variable pool so anchors don't get drawn
     twice. This uses the full `anchor_ids`, including anchors that
     `anchor_draw = "prevalence"` or `anchor_dropout` silenced this
@@ -107,8 +107,7 @@ generate_noisy_pretrain_sample(
 
 - add_noise:
 
-  Whether to add folded-Normal background noise on top of the three
-  layers.
+  Whether to add background noise on top of the three layers.
 
 - size_jitter, location_jitter_rt, location_jitter_cv:
 
@@ -117,7 +116,10 @@ generate_noisy_pretrain_sample(
 
 - noise_scale:
 
-  Multiplier on catalog noise SD.
+  Multiplier on the background noise values. With the zero-inflated
+  noise model (catalogs built with classydms \>= 0.1.0) it scales the
+  non-zero values, not the share of pixels that are non-zero; with
+  legacy noise (`noise$mean` / `noise$sd` only) it scales the SD.
 
 - anchor_dropout:
 
@@ -139,6 +141,35 @@ generate_noisy_pretrain_sample(
   instead of the catalog-clustered render. Mutually exclusive with
   `variable_config`.
 
+- peak_shape:
+
+  One of `"gaussian"` (default), `"emg"`, or `"mix"`. Selects the
+  per-peak shape family:
+
+  - `"gaussian"` – symmetric Gaussian on both axes. Preserves previous
+    behavior exactly.
+
+  - `"emg"` – bi-Gaussian along RT (symmetric on the left of the peak
+    center, tail-stretched on the right). CV stays symmetric.
+    Approximates the asymmetric shape of real GC peaks (sharp leading
+    edge, gentle trailing edge). Tau (right-side widening factor) drawn
+    per peak from `emg_tau_range`.
+
+  - `"mix"` – per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
+    Gaussian. Gives a natural mix of symmetric and asymmetric peaks per
+    sample. Recommended when transitioning from pure-Gaussian to EMG
+    since real cohorts have both.
+
+- emg_tau_range:
+
+  Length-2 numeric range for the EMG tau parameter (right-side sigma
+  widening factor). Default `c(0.2, 0.8)` corresponds to right side
+  20-80% wider than left. Drawn per peak uniformly.
+
+- emg_mix_prob:
+
+  Probability of EMG shape per peak in `"mix"` mode. Default `0.3`.
+
 - anchor_draw:
 
   How anchors fire. `"all"` (default) fires every anchor, minus
@@ -152,7 +183,7 @@ generate_noisy_pretrain_sample(
 List with `clean` (H x W), `noisy` (H x W), and per-layer composition
 metadata (`anchor_ids`: the anchors that fired this sample, after any
 `anchor_draw` / `anchor_dropout` thinning; `variable_ids`,
-`contamination_positions`, and `rendered_ids` — the compound_ids
+`contamination_positions`, and `rendered_ids` – the compound_ids
 actually drawn in the anchors / variable layers, used as ground-truth
 presence labels).
 
@@ -165,7 +196,7 @@ presence labels).
     as the baseline landscape.
 
 2.  **Variable catalog compounds** (optional). Per-sample random subset
-    of the catalog's less-prevalent compounds — filtered by
+    of the catalog's less-prevalent compounds – filtered by
     `variable_config$prevalence_range` and (optionally) excluding the
     anchor pool. Simulates diet-related, host-genetics-related, and
     other per-person volatiles. Intensity scaled by a per-peak factor

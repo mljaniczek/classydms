@@ -69,7 +69,7 @@ List with `encoder`, `autoencoder`, `loss_history`.
 
 **For real pretraining runs prefer
 [`pretrain_denoising_online()`](https://mljaniczek.github.io/classydms/reference/pretrain_denoising_online.md)
-with `catalog = your_catalog`** — that generates fresh batches per
+with `catalog = your_catalog`** – that generates fresh batches per
 training step, so the model can see effectively unlimited unique
 synthetic samples with constant memory. This pre-alloc version holds the
 full `n_synthetic` × H × W tensor in RAM and reuses the same set every

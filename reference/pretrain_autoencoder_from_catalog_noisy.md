@@ -4,7 +4,7 @@ Same training loop as
 [`pretrain_autoencoder_from_catalog()`](https://mljaniczek.github.io/classydms/reference/pretrain_autoencoder_from_catalog.md)
 but each synthetic sample is generated via
 [`generate_noisy_pretrain_sample()`](https://mljaniczek.github.io/classydms/reference/generate_noisy_pretrain_sample.md)
-— an anchor backbone plus optional variable-catalog and contamination
+– an anchor backbone plus optional variable-catalog and contamination
 layers. The extra variability is intended to teach the encoder to expect
 real-world skin-VOC characteristics: consistent backbone, per-sample
 dietary / host-genetic peaks, and contamination-like unfamiliar peaks.
@@ -90,12 +90,12 @@ provenance).
 **For real pretraining runs prefer
 [`pretrain_denoising_online()`](https://mljaniczek.github.io/classydms/reference/pretrain_denoising_online.md)
 with `catalog = your_catalog`, `anchor_ids = ids`, and the same
-`variable_config` / `contamination_config`** — that path is online
+`variable_config` / `contamination_config`** – that path is online
 (fresh batches per step) so training data isn't capped at `n_synthetic`.
 This pre-alloc version stays available for smoke tests.
 
 To reproduce the current
 [`pretrain_autoencoder_from_catalog()`](https://mljaniczek.github.io/classydms/reference/pretrain_autoencoder_from_catalog.md)
 behavior, pass `variable_config = NULL` and
-`contamination_config = NULL` — the samples will contain only the anchor
+`contamination_config = NULL` – the samples will contain only the anchor
 set (fired at 100 percent).

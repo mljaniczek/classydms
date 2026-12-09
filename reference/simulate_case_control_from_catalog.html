@@ -19,7 +19,7 @@ samples, only differing in whether individual compounds fired."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -115,7 +115,10 @@ jitter parameters, forwarded to the underlying generator.</p></dd>
 
 
 <dt id="arg-noise-scale">noise_scale<a class="anchor" aria-label="anchor" href="#arg-noise-scale"></a></dt>
-<dd><p>Multiplier on catalog noise SD.</p></dd>
+<dd><p>Multiplier on the background noise values. With the zero-inflated
+noise model (catalogs built with classydms &gt;= 0.1.0) it scales the
+non-zero values, not the share of pixels that are non-zero; with
+legacy noise (<code>noise$mean</code> / <code>noise$sd</code> only) it scales the SD.</p></dd>
 
 
 <dt id="arg-cofire">cofire<a class="anchor" aria-label="anchor" href="#arg-cofire"></a></dt>
@@ -123,9 +126,9 @@ jitter parameters, forwarded to the underlying generator.</p></dd>
 structure between compounds. Each element is a list with EITHER
 <code>anchor</code> (a single <code>compound_id</code>), <code>dependents</code> (integer vector of
 <code>compound_id</code>s), and <code>p_dependent_given_anchor</code> (scalar in <code>[0,1]</code>
-— probability each dependent fires when the anchor does), OR
+– probability each dependent fires when the anchor does), OR
 <code>members</code> (integer vector of <code>compound_id</code>s) and <code>p_joint</code> (scalar
-in <code>[0,1]</code> — probability the whole clique fires together). Applied
+in <code>[0,1]</code> – probability the whole clique fires together). Applied
 as post-processing on top of the independent Bernoulli firing:</p><ul><li><p>Dependency group: if anchor did not fire, every dependent that
 independently fired is REMOVED (its Gaussian subtracted). If the
 anchor fired, every dependent that did not fire independently gets
@@ -142,7 +145,7 @@ The final <code>per_sample_firing</code> matrix reflects the post-cofire state.<
 <dd><p>Optional list controlling injection of random
 peaks NOT present in the catalog. Fields:</p><ul><li><p><code>n_cases</code>, <code>n_controls</code>: integer peaks to inject per case /
 control sample.</p></li>
-<li><p><code>rt_range</code>, <code>cv_range</code>: length-2 numerics in 0,1 giving the
+<li><p><code>rt_range</code>, <code>cv_range</code>: length-2 numerics in <code>[0, 1]</code> giving the
 placement region as fractions of the padded <code>H x W</code> canvas
 (position = fraction * H). On a centre-padded canvas the data
 block occupies only part of this range; see
@@ -158,6 +161,34 @@ encoder / classifier on peaks the pretraining never saw. Peak
 positions are recorded on the returned <code>off_catalog_positions</code>
 list (one entry per sample).</p></li>
 </ul></dd>
+
+
+<dt id="arg-peak-shape">peak_shape<a class="anchor" aria-label="anchor" href="#arg-peak-shape"></a></dt>
+<dd><p>One of <code>"gaussian"</code> (default), <code>"emg"</code>, or
+<code>"mix"</code>. Selects the per-peak shape family:</p><ul><li><p><code>"gaussian"</code> – symmetric Gaussian on both axes. Preserves
+previous behavior exactly.</p></li>
+<li><p><code>"emg"</code> – bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from <code>emg_tau_range</code>.</p></li>
+<li><p><code>"mix"</code> – per peak, Bernoulli(<code>emg_mix_prob</code>) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.</p></li>
+</ul></dd>
+
+
+<dt id="arg-emg-tau-range">emg_tau_range<a class="anchor" aria-label="anchor" href="#arg-emg-tau-range"></a></dt>
+<dd><p>Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+<code>c(0.2, 0.8)</code> corresponds to right side 20-80% wider than left.
+Drawn per peak uniformly.</p></dd>
+
+
+<dt id="arg-emg-mix-prob">emg_mix_prob<a class="anchor" aria-label="anchor" href="#arg-emg-mix-prob"></a></dt>
+<dd><p>Probability of EMG shape per peak in <code>"mix"</code>
+mode. Default <code>0.3</code>.</p></dd>
 
 
 <dt id="arg-seed">seed<a class="anchor" aria-label="anchor" href="#arg-seed"></a></dt>

@@ -37,7 +37,8 @@ generate_one_synthetic(
 
 - add_noise:
 
-  If TRUE, add spatially-varying background noise.
+  If TRUE, add background noise drawn from `params$noise` (see
+  [`estimate_peak_params()`](https://mljaniczek.github.io/classydms/reference/estimate_peak_params.md)).
 
 - size_jitter:
 
@@ -82,14 +83,46 @@ generate_one_synthetic(
 
 - noise_scale:
 
-  Multiplier applied to `params$noise$sd` at generation time. Default
-  `1.0` uses the estimated real-cohort noise level. Larger values
-  corrupt the input more aggressively, which is a useful regularization
-  knob for the denoising autoencoder (Vincent et al. 2008): too little
-  corruption lets the encoder pass the input through with minimal
-  compression; too much destroys the signal. A typical sweep is
+  Multiplier on the background noise values at generation time: the
+  non-zero values of the zero-inflated noise model (not the share of
+  pixels that are non-zero), or the SD for legacy `params` that carry
+  only `noise$mean` / `noise$sd`. Default `1.0` uses the estimated
+  real-cohort noise level. Larger values corrupt the input more
+  aggressively, which is a useful regularization knob for the denoising
+  autoencoder (Vincent et al. 2008): too little corruption lets the
+  encoder pass the input through with minimal compression; too much
+  destroys the signal. A typical sweep is
   `noise_scale = c(1, 3, 5, 10)`, looking at real-validation MSE for the
   sweet spot.
+
+- peak_shape:
+
+  One of `"gaussian"` (default), `"emg"`, or `"mix"`. Selects the
+  per-peak shape family:
+
+  - `"gaussian"` – symmetric Gaussian on both axes. Preserves previous
+    behavior exactly.
+
+  - `"emg"` – bi-Gaussian along RT (symmetric on the left of the peak
+    center, tail-stretched on the right). CV stays symmetric.
+    Approximates the asymmetric shape of real GC peaks (sharp leading
+    edge, gentle trailing edge). Tau (right-side widening factor) drawn
+    per peak from `emg_tau_range`.
+
+  - `"mix"` – per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
+    Gaussian. Gives a natural mix of symmetric and asymmetric peaks per
+    sample. Recommended when transitioning from pure-Gaussian to EMG
+    since real cohorts have both.
+
+- emg_tau_range:
+
+  Length-2 numeric range for the EMG tau parameter (right-side sigma
+  widening factor). Default `c(0.2, 0.8)` corresponds to right side
+  20-80% wider than left. Drawn per peak uniformly.
+
+- emg_mix_prob:
+
+  Probability of EMG shape per peak in `"mix"` mode. Default `0.3`.
 
 ## Value
 

@@ -19,7 +19,7 @@ Clusters are then classified into three groups:
 
 - singletons:
 
-  clusters of size 1 — peaks that didn't co-locate with any other pool
+  clusters of size 1 – peaks that didn't co-locate with any other pool
   peak. Often noise, but worth inspecting.
 
 ## Usage
@@ -91,7 +91,7 @@ An object of class `peak_catalog` with fields:
 
 - compounds:
 
-  tibble of compound entries — one row per compound with columns
+  tibble of compound entries – one row per compound with columns
   `compound_id, rt_loc, cv_loc, location_sd_rt, location_sd_cv, n_observations, n_samples, prevalence`,
   and list-columns
   `sigma_rt_obs, sigma_cv_obs, intensity_obs, rt_frac_obs, cv_frac_obs, member_indices`,

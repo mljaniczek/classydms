@@ -61,16 +61,19 @@ simulate_case_control_from_catalog(
 
 - noise_scale:
 
-  Multiplier on catalog noise SD.
+  Multiplier on the background noise values. With the zero-inflated
+  noise model (catalogs built with classydms \>= 0.1.0) it scales the
+  non-zero values, not the share of pixels that are non-zero; with
+  legacy noise (`noise$mean` / `noise$sd` only) it scales the SD.
 
 - cofire:
 
   Optional list of dependency groups modelling co-firing structure
   between compounds. Each element is a list with EITHER `anchor` (a
   single `compound_id`), `dependents` (integer vector of
-  `compound_id`s), and `p_dependent_given_anchor` (scalar in `[0,1]` —
+  `compound_id`s), and `p_dependent_given_anchor` (scalar in `[0,1]` –
   probability each dependent fires when the anchor does), OR `members`
-  (integer vector of `compound_id`s) and `p_joint` (scalar in `[0,1]` —
+  (integer vector of `compound_id`s) and `p_joint` (scalar in `[0,1]` –
   probability the whole clique fires together). Applied as
   post-processing on top of the independent Bernoulli firing:
 
@@ -93,7 +96,7 @@ simulate_case_control_from_catalog(
   - `n_cases`, `n_controls`: integer peaks to inject per case / control
     sample.
 
-  - `rt_range`, `cv_range`: length-2 numerics in 0,1 giving the
+  - `rt_range`, `cv_range`: length-2 numerics in `[0, 1]` giving the
     placement region as fractions of the padded `H x W` canvas (position
     = fraction \* H). On a centre-padded canvas the data block occupies
     only part of this range; see
@@ -109,6 +112,35 @@ simulate_case_control_from_catalog(
     morphology. Used for stress-testing an encoder / classifier on peaks
     the pretraining never saw. Peak positions are recorded on the
     returned `off_catalog_positions` list (one entry per sample).
+
+- peak_shape:
+
+  One of `"gaussian"` (default), `"emg"`, or `"mix"`. Selects the
+  per-peak shape family:
+
+  - `"gaussian"` – symmetric Gaussian on both axes. Preserves previous
+    behavior exactly.
+
+  - `"emg"` – bi-Gaussian along RT (symmetric on the left of the peak
+    center, tail-stretched on the right). CV stays symmetric.
+    Approximates the asymmetric shape of real GC peaks (sharp leading
+    edge, gentle trailing edge). Tau (right-side widening factor) drawn
+    per peak from `emg_tau_range`.
+
+  - `"mix"` – per peak, Bernoulli(`emg_mix_prob`) picks EMG; otherwise
+    Gaussian. Gives a natural mix of symmetric and asymmetric peaks per
+    sample. Recommended when transitioning from pure-Gaussian to EMG
+    since real cohorts have both.
+
+- emg_tau_range:
+
+  Length-2 numeric range for the EMG tau parameter (right-side sigma
+  widening factor). Default `c(0.2, 0.8)` corresponds to right side
+  20-80% wider than left. Drawn per peak uniformly.
+
+- emg_mix_prob:
+
+  Probability of EMG shape per peak in `"mix"` mode. Default `0.3`.
 
 - seed:
 

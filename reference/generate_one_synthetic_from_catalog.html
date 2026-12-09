@@ -19,7 +19,7 @@ when add_noise = TRUE."></head><body>
 
     <a class="navbar-brand me-2" href="../index.html">classydms</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Unreleased version">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -95,7 +95,7 @@ when <code>add_noise = TRUE</code>.</p>
 
 
 <dt id="arg-add-noise">add_noise<a class="anchor" aria-label="anchor" href="#arg-add-noise"></a></dt>
-<dd><p>Whether to add folded-Normal background noise.</p></dd>
+<dd><p>Whether to add background noise (see <code>noise_scale</code>).</p></dd>
 
 
 <dt id="arg-size-jitter">size_jitter<a class="anchor" aria-label="anchor" href="#arg-size-jitter"></a></dt>
@@ -108,7 +108,10 @@ jitter SD (pixels).</p></dd>
 
 
 <dt id="arg-noise-scale">noise_scale<a class="anchor" aria-label="anchor" href="#arg-noise-scale"></a></dt>
-<dd><p>Multiplier on <code>catalog$noise$sd</code>. Default <code>1.0</code>.</p></dd>
+<dd><p>Multiplier on the background noise values. With the zero-inflated
+noise model (catalogs built with classydms &gt;= 0.1.0) it scales the
+non-zero values, not the share of pixels that are non-zero; with
+legacy noise (<code>noise$mean</code> / <code>noise$sd</code> only) it scales the SD. Default <code>1.0</code>.</p></dd>
 
 
 <dt id="arg-prevalence-override">prevalence_override<a class="anchor" aria-label="anchor" href="#arg-prevalence-override"></a></dt>
@@ -126,6 +129,34 @@ when the compound fires. Defaults to <code>1.0</code> for unlisted compounds.</p
 <dt id="arg-compound-ids">compound_ids<a class="anchor" aria-label="anchor" href="#arg-compound-ids"></a></dt>
 <dd><p>Optional integer vector of compound_ids to
 include; <code>NULL</code> (default) uses every catalog compound.</p></dd>
+
+
+<dt id="arg-peak-shape">peak_shape<a class="anchor" aria-label="anchor" href="#arg-peak-shape"></a></dt>
+<dd><p>One of <code>"gaussian"</code> (default), <code>"emg"</code>, or
+<code>"mix"</code>. Selects the per-peak shape family:</p><ul><li><p><code>"gaussian"</code> – symmetric Gaussian on both axes. Preserves
+previous behavior exactly.</p></li>
+<li><p><code>"emg"</code> – bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from <code>emg_tau_range</code>.</p></li>
+<li><p><code>"mix"</code> – per peak, Bernoulli(<code>emg_mix_prob</code>) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.</p></li>
+</ul></dd>
+
+
+<dt id="arg-emg-tau-range">emg_tau_range<a class="anchor" aria-label="anchor" href="#arg-emg-tau-range"></a></dt>
+<dd><p>Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+<code>c(0.2, 0.8)</code> corresponds to right side 20-80% wider than left.
+Drawn per peak uniformly.</p></dd>
+
+
+<dt id="arg-emg-mix-prob">emg_mix_prob<a class="anchor" aria-label="anchor" href="#arg-emg-mix-prob"></a></dt>
+<dd><p>Probability of EMG shape per peak in <code>"mix"</code>
+mode. Default <code>0.3</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">

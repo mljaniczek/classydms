@@ -4,7 +4,7 @@ Given a `peak_params` object with `sample_idx_raw` (or after
 [`backfill_sample_idx_raw()`](https://mljaniczek.github.io/classydms/reference/backfill_sample_idx_raw.md)),
 returns a new `peak_params` containing only the peaks and metadata for
 the specified samples. Useful for building per-condition catalogs from a
-single pooled `estimate_peak_params` run — split a combined
+single pooled `estimate_peak_params` run – split a combined
 disease+control `peak_params` into `pp_disease` and `pp_control` without
 rerunning the expensive step.
 
