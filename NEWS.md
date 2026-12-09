@@ -1,4 +1,58 @@
-# classydms (development version)
+# classydms 0.1.0
+
+Peak and noise estimation now match what real samples look like. Rebuild
+peak params and catalogs (`estimate_peak_params()`, then
+`build_universal_catalog()` / `build_peak_catalog()`) to pick this up;
+require it with `packageVersion("classydms") >= "0.1.0"`.
+
+## Breaking changes to estimated peak params and catalogs
+
+* **Peak detection** (`pick_peak_centers()`, used by
+  `estimate_peak_params()` and `qc_features()`) now returns local
+  maxima only: non-maximum suppression within `min_sep_rt` rows and
+  `min_sep_cv` columns, strongest `top_k` kept. Isolated single non-zero
+  pixels (dust-floored noise speckles) are not peaks. The old detector
+  accepted any pixel far enough from the centers already accepted, so on
+  broad peaks and ridges it placed a "center" every `min_sep_rt` rows
+  and on the flanks: on six asthma samples with `top_k = 2500` it found
+  658-1066 centers per sample, 15-20% of them local maxima; now 108-150,
+  all local maxima. `estimate_peak_params(peak_detection = "greedy")`
+  and `pick_peak_centers(method = "greedy")` keep the old detector for
+  reproducing old peak tables only.
+* **Peak widths** are interpolated `frac_height` crossings either side
+  of the apex, searched up to `max_radius_rt = 30` rows and
+  `max_radius_cv = 10` columns (new `estimate_peak_params()` arguments),
+  and converted to sigma with the factor for that height. A peak with no
+  crossing on an axis gets `NA` there instead of a substitute width; the
+  verbose output reports the NA rate, catalog building drops NA widths
+  from `sigma_*_obs`, and `generate_one_synthetic()` /
+  `holdout_biomarkers()` draw only peaks with measurable widths. Before,
+  widths were whole-pixel counts capped at 7 rows x 3 columns, and in
+  practice never even that: `peak_width_at()` returned names `rt.r` /
+  `cv.c` (inherited from the apex indices), so `w["rt"]` was `NA` and
+  every width came from a monotone-descent fallback capped at 4 rows /
+  2 columns either side. That gave the pile-ups at 5 and 9 rows (one or
+  both sides walked to the cap) and 3 and 5 columns.
+* `frac_height` other than 0.5 now converts with its own factor
+  (`width / (2 sqrt(2 log(1 / frac_height)))`). The default 0.25 used
+  the half-height factor, which overstated sigma by 41%.
+* **Noise** is a zero-inflated model of the background after peaks are
+  masked out: `noise$p_nonzero` (share of background pixels that are
+  non-zero) and `noise$quantiles` at `noise$probs` (distribution of the
+  non-zero values), plus `n_background`, `n_nonzero`, `model =
+  "zero_inflated"`, and `mean` / `sd` of the non-zero values. Before,
+  only `mean` / `sd` of the positive background were stored (zeros
+  dropped) and every generator added `abs(rnorm(mean, sd))` to every
+  pixel: with the 606-sample universal catalog's noise that made ~63% of
+  pixels clear a 0.01 floor, against 13-14% of real pixels, peaks
+  included. Generators now draw the non-zero pixels first, then their
+  values. `noise_scale` scales the non-zero values, not the share of
+  non-zero pixels.
+* `merge_peak_params()` (and so `build_universal_catalog()`) pools the
+  noise over all cohorts instead of keeping the first cohort's.
+* Catalogs and peak params without `noise$p_nonzero` still generate,
+  with the old noise and a once-per-session warning.
+
 
 ## New features
 

@@ -23,7 +23,7 @@ Given a \code{peak_params} object with \code{sample_idx_raw} (or after
 \code{\link[=backfill_sample_idx_raw]{backfill_sample_idx_raw()}}), returns a new \code{peak_params} containing
 only the peaks and metadata for the specified samples. Useful for
 building per-condition catalogs from a single pooled
-\code{estimate_peak_params} run — split a combined disease+control
+\code{estimate_peak_params} run -- split a combined disease+control
 \code{peak_params} into \code{pp_disease} and \code{pp_control} without rerunning
 the expensive step.
 }

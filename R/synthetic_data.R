@@ -8,14 +8,40 @@
 #' extracts empirical distributions of: number of peaks per sample, peak
 #' locations (as fractions of image dimensions), peak widths (sigma_RT,
 #' sigma_CV) measured at `frac_height` height and converted to Gaussian
-#' sigmas, peak intensities, and background noise mean / SD. Widths are
+#' sigmas, peak intensities, and the background noise. Widths are
 #' fitted to log-normal distributions.
 #'
-#' If `Z_pretrim_list` is provided (pre-dust-threshold matrices), peak
-#' width measurement uses the pre-thresholded data as a fallback to
-#' preserve peak flanks that the dust thresholding zeroed out.
+#' **Peaks** are the local maxima found by [pick_peak_centers()]:
+#' non-maximum suppression within `min_sep_rt` rows and `min_sep_cv`
+#' columns, strongest `top_k` kept. `peak_detection = "greedy"` restores
+#' the pre-0.1.0 detector, which also accepted non-maximum pixels on the
+#' flanks of broad peaks.
 #'
-#' @param Z_list List of trimmed, normalized intensity matrices (real data).
+#' **Widths** are interpolated `frac_height` crossings either side of the
+#' apex ([peak_width_at()]), searched up to `max_radius_rt` rows and
+#' `max_radius_cv` columns, and converted to a Gaussian sigma for that
+#' height (`width / (2 sqrt(2 log(1 / frac_height)))`). A peak with no
+#' crossing on an axis (search radius or image edge reached, or the
+#' profile rises into a taller peak) gets `NA` on that axis; it stays in
+#' the per-peak vectors, and catalog building and the generators skip
+#' its widths. The verbose output reports the NA rate. If
+#' `Z_pretrim_list` is provided (pre-dust-threshold matrices), widths are
+#' measured on it, so flanks the dust threshold zeroed out still count.
+#'
+#' **Noise** is measured on the background: every pixel outside 1.5x
+#' each peak's width either side of its apex (the search radius when the
+#' width is `NA`). After baseline clipping and the dust floor most of it
+#' is exactly zero, so `noise` records the share of background pixels
+#' that are non-zero (`p_nonzero`) and the quantiles of the non-zero
+#' values (`quantiles` at `probs`), in the units of `Z_list`. Estimate on
+#' the matrices the generators should resemble before normalization
+#' (floored, unnormalized).
+#'
+#' @param Z_list List of trimmed intensity matrices (real data), in the
+#'   units synthetic images should have before normalization (floored,
+#'   unnormalized; see Details on noise).
+#' @param time_axes,cv_axes Optional per-sample RT (seconds) and CV (volts)
+#'   axes; supplied by `grid` when given.
 #' @param Z_pretrim_list Optional list of pre-dust-threshold matrices.
 #' @param top_k Maximum peaks to detect per sample (default 150).
 #' @param frac_height Fraction of peak height defining the width (default 0.25;
@@ -26,6 +52,12 @@
 #'   `cv_axes` for every sample, requires each matrix to be exactly
 #'   `grid$H x grid$W`, and is recorded on the result so catalogs and
 #'   generators place peaks from seconds / volts through it.
+#' @param max_radius_rt,max_radius_cv Furthest a half-height crossing is
+#'   searched for either side of the apex (default 30 rows, 10 columns;
+#'   real GC-DMS peaks are about sigma 8 rows, FWHM 19).
+#' @param peak_detection `"nms"` (default) or `"greedy"` (pre-0.1.0
+#'   behaviour, for reproducing old peak tables only); see
+#'   [pick_peak_centers()].
 #' @param verbose Whether to print diagnostic messages (default TRUE).
 #' @return A list of fitted distributions and raw observation vectors,
 #'   suitable for passing to [generate_one_synthetic()] or
@@ -38,7 +70,11 @@
 #'   dims, which the generators use to place fraction positions on a
 #'   centre-padded canvas. These enable
 #'   per-sample analyses (e.g. sample-level shift/clustering) without
-#'   changing existing callers.
+#'   changing existing callers. `sigma_rt_raw` / `sigma_cv_raw` may be
+#'   `NA` (width not measurable). `noise` is a list with `model =
+#'   "zero_inflated"`, `p_nonzero`, `probs`, `quantiles`, `n_background`,
+#'   `n_nonzero`, and the legacy `mean` / `sd` of the non-zero
+#'   background values.
 #' @export
 estimate_peak_params <- function(Z_list,
                                   Z_pretrim_list = NULL,
@@ -49,7 +85,11 @@ estimate_peak_params <- function(Z_list,
                                   min_sep_rt = 8,
                                   min_sep_cv = 2,
                                   grid = NULL,
+                                  max_radius_rt = 30L,
+                                  max_radius_cv = 10L,
+                                  peak_detection = c("nms", "greedy"),
                                   verbose = TRUE) {
+  peak_detection <- match.arg(peak_detection)
   stopifnot(length(Z_list) > 0)
   if (!is.null(grid)) {
     stopifnot(inherits(grid, "dms_grid"))
@@ -90,14 +130,14 @@ estimate_peak_params <- function(Z_list,
     }
   }
 
-  all_rt_loc <- c(); all_cv_loc <- c()
-  all_rt_seconds <- c(); all_cv_volts <- c()
-  all_sigma_rt <- c(); all_sigma_cv <- c()
-  all_intensity <- c(); all_n_peaks <- c()
-  all_sample_idx <- c()
+  all_rt_loc <- list(); all_cv_loc <- list()
+  all_rt_seconds <- list(); all_cv_volts <- list()
+  all_sigma_rt <- list(); all_sigma_cv <- list()
+  all_intensity <- list(); all_n_peaks <- integer(0)
+  all_sample_idx <- list()
   all_noise_mean <- c(); all_noise_sd <- c()
-  fwhm_to_sigma <- 1 / (2 * sqrt(2 * log(2)))
-  n_width_fail <- 0L
+  bg_values <- list(); n_bg_total <- 0
+  n_width_na_rt <- 0L; n_width_na_cv <- 0L
 
   for (i in seq_along(Z_list)) {
     Z <- as.matrix(Z_list[[i]]); storage.mode(Z) <- "numeric"
@@ -122,119 +162,88 @@ estimate_peak_params <- function(Z_list,
     }
     centers <- pick_peak_centers(Z, top_k = top_k, eps = eps_i,
                                   min_sep_rt = min_sep_rt,
-                                  min_sep_cv = min_sep_cv)
-    all_n_peaks <- c(all_n_peaks, nrow(centers))
-    if (nrow(centers) > 0) {
-      max_radius_rt <- 4L; max_radius_cv <- 2L
-      for (j in seq_len(nrow(centers))) {
-        r0 <- centers[j, 1]; c0 <- centers[j, 2]
-        h0 <- Z[r0, c0]
-        w <- peak_width_at(Z, r0, c0, frac_height = frac_height, eps = 0,
-                           max_radius_rt = max_radius_rt,
-                           max_radius_cv = max_radius_cv)
-        w_rt <- if (is.finite(w["rt"]) && w["rt"] > 1) w["rt"] else NA_real_
-        w_cv <- if (is.finite(w["cv"]) && w["cv"] > 1) w["cv"] else NA_real_
-
-        if (is.na(w_rt) && r0 <= nrow(Z_width) && c0 <= ncol(Z_width)) {
-          h_center <- Z_width[r0, c0]
-          lo <- r0; prev_val <- h_center
-          for (step in seq_len(max_radius_rt)) {
-            rr <- r0 - step; if (rr < 1) break
-            cur_val <- Z_width[rr, c0]
-            if (cur_val <= 0 || cur_val > prev_val) break
-            lo <- rr; prev_val <- cur_val
-          }
-          hi <- r0; prev_val <- h_center
-          for (step in seq_len(max_radius_rt)) {
-            rr <- r0 + step; if (rr > nrow(Z_width)) break
-            cur_val <- Z_width[rr, c0]
-            if (cur_val <= 0 || cur_val > prev_val) break
-            hi <- rr; prev_val <- cur_val
-          }
-          w_rt <- hi - lo + 1
-        }
-        if (is.na(w_cv) && r0 <= nrow(Z_width) && c0 <= ncol(Z_width)) {
-          h_center <- Z_width[r0, c0]
-          lo <- c0; prev_val <- h_center
-          for (step in seq_len(max_radius_cv)) {
-            cc <- c0 - step; if (cc < 1) break
-            cur_val <- Z_width[r0, cc]
-            if (cur_val <= 0 || cur_val > prev_val) break
-            lo <- cc; prev_val <- cur_val
-          }
-          hi <- c0; prev_val <- h_center
-          for (step in seq_len(max_radius_cv)) {
-            cc <- c0 + step; if (cc > ncol(Z_width)) break
-            cur_val <- Z_width[r0, cc]
-            if (cur_val <= 0 || cur_val > prev_val) break
-            hi <- cc; prev_val <- cur_val
-          }
-          w_cv <- hi - lo + 1
-        }
-        if (is.na(w_rt)) { w_rt <- 1; n_width_fail <- n_width_fail + 1L }
-        if (is.na(w_cv)) { w_cv <- 1; n_width_fail <- n_width_fail + 1L }
-        if (is.finite(h0) && h0 > 0) {
-          all_rt_loc <- c(all_rt_loc, r0 / R)
-          all_cv_loc <- c(all_cv_loc, c0 / C)
-          all_sigma_rt <- c(all_sigma_rt, w_rt * fwhm_to_sigma)
-          all_sigma_cv <- c(all_sigma_cv, w_cv * fwhm_to_sigma)
-          all_intensity <- c(all_intensity, h0)
-          all_sample_idx <- c(all_sample_idx, i)
-          if (use_physical) {
-            all_rt_seconds <- c(all_rt_seconds, time_axes[[i]][r0])
-            all_cv_volts   <- c(all_cv_volts,   cv_axes[[i]][c0])
-          }
-        }
+                                  min_sep_cv = min_sep_cv,
+                                  method = peak_detection)
+    # Apexes must be positive in Z (pick_peak_centers only returns pixels
+    # above eps >= 0, but keep the guard for eps = 0 on all-zero input).
+    centers <- centers[Z[centers] > 0, , drop = FALSE]
+    n_c <- nrow(centers)
+    all_n_peaks <- c(all_n_peaks, n_c)
+    w_rt <- w_cv <- rep(NA_real_, n_c)
+    for (j in seq_len(n_c)) {
+      r0 <- centers[j, 1]; c0 <- centers[j, 2]
+      # Measure on the pre-dust-threshold matrix when given (flanks
+      # intact); its apex is the same pixel.
+      Zw <- if (r0 <= nrow(Z_width) && c0 <= ncol(Z_width)) Z_width else Z
+      w <- peak_width_at(Zw, r0, c0, frac_height = frac_height, eps = 0,
+                         max_radius_rt = max_radius_rt,
+                         max_radius_cv = max_radius_cv)
+      w_rt[j] <- w[["rt"]]; w_cv[j] <- w[["cv"]]
+    }
+    n_width_na_rt <- n_width_na_rt + sum(is.na(w_rt))
+    n_width_na_cv <- n_width_na_cv + sum(is.na(w_cv))
+    if (n_c > 0) {
+      all_rt_loc[[i]]     <- centers[, 1] / R
+      all_cv_loc[[i]]     <- centers[, 2] / C
+      all_sigma_rt[[i]]   <- .width_to_sigma(w_rt, frac_height)
+      all_sigma_cv[[i]]   <- .width_to_sigma(w_cv, frac_height)
+      all_intensity[[i]]  <- Z[centers]
+      all_sample_idx[[i]] <- rep(i, n_c)
+      if (use_physical) {
+        all_rt_seconds[[i]] <- time_axes[[i]][centers[, 1]]
+        all_cv_volts[[i]]   <- cv_axes[[i]][centers[, 2]]
       }
     }
-    # Noise estimation: mask out detected peak regions and use the
-    # remaining pixels as the noise distribution. This is more
-    # principled than the previous intensity-threshold approach, which
-    # didn't distinguish between "dim peak shoulders" and "actual
-    # background noise". With sufficient top_k (e.g. >= 500), the
-    # detected peaks cover most of the real peak signal and the
-    # unmasked region really is non-peak background.
-    #
-    # Mask half-extents: max_radius_* + a small buffer to capture peak
-    # tails the bounded width-measurement walk may have missed.
-    Z_noise <- Z_width
-    if (nrow(centers) > 0) {
-      mask_half_rt <- max_radius_rt + 2L
-      mask_half_cv <- max_radius_cv + 1L
-      peak_mask <- matrix(FALSE, nrow = nrow(Z_noise), ncol = ncol(Z_noise))
-      for (j in seq_len(nrow(centers))) {
-        r0 <- centers[j, 1]; c0 <- centers[j, 2]
-        r_lo <- max(1L, r0 - mask_half_rt)
-        r_hi <- min(nrow(Z_noise), r0 + mask_half_rt)
-        c_lo <- max(1L, c0 - mask_half_cv)
-        c_hi <- min(ncol(Z_noise), c0 + mask_half_cv)
-        peak_mask[r_lo:r_hi, c_lo:c_hi] <- TRUE
-      }
-      non_peak <- Z_noise[!peak_mask]
-      # Restrict to positive pixels (zeros are background regions of the
-      # canvas that don't reflect instrument noise).
-      bg <- non_peak[non_peak > 0]
-    } else {
-      # Fallback if no peaks were detected for this sample
-      bg <- Z_noise[Z_noise > 0 & Z_noise <= eps_i]
+    # Background noise. Mask each detected peak out to 1.5x its measured
+    # width either side (~3.5 sigma, where a Gaussian is 0.2% of its
+    # apex), or the full search radius when the width is NA (ridges,
+    # peaks merged with a neighbour). What is left is background. After
+    # baseline clipping and the dust floor most background pixels are
+    # exactly zero, so the noise is described by the share of background
+    # pixels that are non-zero and the distribution of the non-zero
+    # values, in the units of Z_list (the generators add it before
+    # normalization).
+    peak_mask <- matrix(FALSE, nrow = R, ncol = C)
+    half_rt <- ifelse(is.na(w_rt), max_radius_rt, ceiling(1.5 * w_rt))
+    half_cv <- ifelse(is.na(w_cv), max_radius_cv, ceiling(1.5 * w_cv))
+    for (j in seq_len(n_c)) {
+      r0 <- centers[j, 1]; c0 <- centers[j, 2]
+      peak_mask[max(1L, r0 - half_rt[j]):min(R, r0 + half_rt[j]),
+                max(1L, c0 - half_cv[j]):min(C, c0 + half_cv[j])] <- TRUE
     }
+    bg_all <- Z[!peak_mask & is.finite(Z)]
+    n_bg_total <- n_bg_total + length(bg_all)
+    bg <- bg_all[bg_all > 0]
+    bg_values[[i]] <- bg
     if (length(bg) > 50) {
       all_noise_mean <- c(all_noise_mean, mean(bg))
       all_noise_sd <- c(all_noise_sd, stats::sd(bg))
     }
   }
+  all_rt_loc     <- unlist(all_rt_loc,     use.names = FALSE)
+  all_cv_loc     <- unlist(all_cv_loc,     use.names = FALSE)
+  all_rt_seconds <- unlist(all_rt_seconds, use.names = FALSE)
+  all_cv_volts   <- unlist(all_cv_volts,   use.names = FALSE)
+  all_sigma_rt   <- unlist(all_sigma_rt,   use.names = FALSE)
+  all_sigma_cv   <- unlist(all_sigma_cv,   use.names = FALSE)
+  all_intensity  <- unlist(all_intensity,  use.names = FALSE)
+  all_sample_idx <- unlist(all_sample_idx, use.names = FALSE)
+  bg_values      <- unlist(bg_values,      use.names = FALSE)
 
   if (verbose) {
-    message("  [estimate_peak_params] width measurement failed for ",
-            n_width_fail, " / ", length(all_intensity),
-            " peak-center checks (used fallback width=1)")
-    if (length(all_sigma_rt) > 0) {
-      message("  [estimate_peak_params] sigma_rt range: ",
-              signif(min(all_sigma_rt), 3), " - ", signif(max(all_sigma_rt), 3),
-              " (median ", signif(stats::median(all_sigma_rt), 3), ")")
-      message("  [estimate_peak_params] sigma_cv range: ",
-              signif(min(all_sigma_cv), 3), " - ", signif(max(all_sigma_cv), 3),
-              " (median ", signif(stats::median(all_sigma_cv), 3), ")")
+    n_pk <- length(all_intensity)
+    message("  [estimate_peak_params] ", n_pk, " peaks (", peak_detection,
+            "); width not measurable (NA, no half-height crossing within ",
+            max_radius_rt, " rows / ", max_radius_cv, " cols): RT ",
+            n_width_na_rt, " (", round(100 * n_width_na_rt / max(1, n_pk), 1),
+            "%), CV ", n_width_na_cv, " (",
+            round(100 * n_width_na_cv / max(1, n_pk), 1), "%)")
+    if (any(is.finite(all_sigma_rt)) && any(is.finite(all_sigma_cv))) {
+      rng <- function(x) paste0(signif(min(x, na.rm = TRUE), 3), " - ",
+                                signif(max(x, na.rm = TRUE), 3), " (median ",
+                                signif(stats::median(x, na.rm = TRUE), 3), ")")
+      message("  [estimate_peak_params] sigma_rt range: ", rng(all_sigma_rt))
+      message("  [estimate_peak_params] sigma_cv range: ", rng(all_sigma_cv))
     }
   }
 
@@ -258,11 +267,20 @@ estimate_peak_params <- function(Z_list,
       stats::median(all_intensity) * 0.001 else 1e-4
     if (!is.finite(noise_mean_est)) noise_mean_est <- fallback
     if (!is.finite(noise_sd_est))   noise_sd_est   <- fallback / 2
-    if (verbose) message("  [estimate_peak_params] no background pixels ",
-                          "found; using fallback noise mean=",
+    if (verbose) message("  [estimate_peak_params] fewer than 50 non-zero ",
+                          "background pixels per sample; legacy noise ",
+                          "mean / sd use fallback mean=",
                           signif(noise_mean_est, 3), ", sd=",
                           signif(noise_sd_est, 3))
   }
+  noise <- .noise_model(bg_values, n_bg_total,
+                        legacy_mean = noise_mean_est, legacy_sd = noise_sd_est)
+  if (verbose)
+    message("  [estimate_peak_params] noise: ",
+            round(100 * noise$p_nonzero, 2), "% of ", noise$n_background,
+            " background pixels non-zero; non-zero median ",
+            signif(noise$quantiles[51], 3), ", 95th pct ",
+            signif(noise$quantiles[96], 3))
 
   result <- list(
     n_peaks = list(values = all_n_peaks, mean = safe_mean(all_n_peaks),
@@ -274,7 +292,7 @@ estimate_peak_params <- function(Z_list,
     sigma_rt = fit_lognormal(all_sigma_rt),
     sigma_cv = fit_lognormal(all_sigma_cv),
     intensity = fit_lognormal(all_intensity),
-    noise = list(mean = noise_mean_est, sd = noise_sd_est),
+    noise = noise,
     n_samples = length(Z_list),
     n_peaks_detected = length(all_intensity),
     sigma_rt_raw = all_sigma_rt,
@@ -317,10 +335,13 @@ estimate_peak_params <- function(Z_list,
 #'
 #' @param params Output of [estimate_peak_params()].
 #' @param H,W Output image dimensions.
-#' @param add_noise If TRUE, add spatially-varying background noise.
-#' @param noise_scale Multiplier applied to `params$noise$sd` at
-#'   generation time. Default `1.0` uses the estimated real-cohort
-#'   noise level. Larger values corrupt the input more aggressively,
+#' @param add_noise If TRUE, add background noise drawn from
+#'   `params$noise` (see [estimate_peak_params()]).
+#' @param noise_scale Multiplier on the background noise values at
+#'   generation time: the non-zero values of the zero-inflated noise
+#'   model (not the share of pixels that are non-zero), or the SD for
+#'   legacy `params` that carry only `noise$mean` / `noise$sd`.
+#'   Default `1.0` uses the estimated real-cohort noise level. Larger values corrupt the input more aggressively,
 #'   which is a useful regularization knob for the denoising
 #'   autoencoder (Vincent et al. 2008): too little corruption lets
 #'   the encoder pass the input through with minimal compression;
@@ -358,6 +379,7 @@ estimate_peak_params <- function(Z_list,
 #'   behavior; wider peaks and higher intensity are uncorrelated).
 #' @return List with `clean` and `noisy` matrices (`clean == noisy` if
 #'   `add_noise = FALSE`).
+#' @inheritParams pretrain_denoising_online
 #' @export
 generate_one_synthetic <- function(params, H, W, add_noise = TRUE,
                                     size_jitter = 0.15,
@@ -412,12 +434,24 @@ generate_one_synthetic <- function(params, H, W, add_noise = TRUE,
   #     mode is on (same real peak provides location + morphology), or
   #     draw an independent attribute index otherwise.
   n_obs <- if (!is.null(params$rt_loc_raw)) length(params$rt_loc_raw) else 0L
-  loc_idx <- if (location_mode == "empirical") {
-    sample.int(n_obs, size = n_peaks, replace = TRUE)
-  } else NULL
+  # Joint mode reuses a real peak's widths, so draw only peaks whose
+  # widths were measurable (estimate_peak_params() records NA when a peak
+  # has no half-height crossing). With no NA widths this draws exactly as
+  # before.
+  draw_idx <- function(k) sample.int(n_obs, size = k, replace = TRUE)
+  if (attribute_mode == "joint") {
+    ok <- which(is.finite(params$sigma_rt_raw) & params$sigma_rt_raw > 0 &
+                is.finite(params$sigma_cv_raw) & params$sigma_cv_raw > 0 &
+                is.finite(params$intensity_raw) & params$intensity_raw > 0)
+    if (!length(ok))
+      stop("generate_one_synthetic: no peak in params has finite, positive ",
+           "sigma_rt_raw, sigma_cv_raw and intensity_raw.")
+    if (length(ok) < n_obs)
+      draw_idx <- function(k) ok[sample.int(length(ok), size = k, replace = TRUE)]
+  }
+  loc_idx <- if (location_mode == "empirical") draw_idx(n_peaks) else NULL
   attr_idx <- if (attribute_mode == "joint") {
-    if (!is.null(loc_idx)) loc_idx
-    else sample.int(n_obs, size = n_peaks, replace = TRUE)
+    if (!is.null(loc_idx)) loc_idx else draw_idx(n_peaks)
   } else NULL
 
   # Map fraction positions onto the centre-padded canvas using each
@@ -472,15 +506,11 @@ generate_one_synthetic <- function(params, H, W, add_noise = TRUE,
     clean[p$rr, p$cc] <- clean[p$rr, p$cc] + p$patch
   }
   if (!add_noise) return(list(clean = clean, noisy = clean))
-  # Belt-and-suspenders: if noise stats are somehow still non-finite,
-  # skip noise rather than produce NaN samples that would crash training.
-  if (!is.finite(params$noise$mean) || !is.finite(params$noise$sd)) {
-    return(list(clean = clean, noisy = clean))
-  }
-  noise_sd <- max(1e-8, params$noise$sd * noise_scale)
-  noise <- matrix(abs(stats::rnorm(H * W, mean = params$noise$mean,
-                                    sd = noise_sd)),
-                  nrow = H, ncol = W)
+  # Belt-and-suspenders: .draw_noise() returns NULL if the noise stats are
+  # somehow still non-finite; skip noise rather than produce NaN samples
+  # that would crash training.
+  noise <- .draw_noise(params$noise, H, W, noise_scale)
+  if (is.null(noise)) return(list(clean = clean, noisy = clean))
   list(clean = clean, noisy = clean + noise)
 }
 
@@ -607,6 +637,7 @@ generate_synthetic_dataset <- function(params, N, H, W, add_noise = TRUE,
 #'   \item{per_sample}{data.frame of per-sample stats for both groups,
 #'     useful for plotting.}
 #' @seealso [plot_synthetic_quality()] for a visual companion.
+#' @inheritParams generate_one_synthetic
 #' @export
 synthetic_quality_check <- function(Z_real_list, peak_params,
                                       H = NULL, W = NULL,

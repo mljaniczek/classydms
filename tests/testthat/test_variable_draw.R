@@ -264,10 +264,13 @@ test_that("prevalence draw is valid and independent across parallel workers", {
     error = function(e) character(0))))
   skip_if_not("anchor_draw" %in% worker_args,
               "installed classydms predates the draw modes")
+  # (suppressWarnings: the toy catalog's legacy noise warns once in each
+  # fresh worker session.)
   run <- function() future.apply::future_lapply(seq_len(40), function(i)
-    classydms::generate_noisy_pretrain_sample(cat_, H = 64, W = 16,
-                                              anchor_ids = c(1L, 2L),
-                                              variable_config = vc),
+    suppressWarnings(
+      classydms::generate_noisy_pretrain_sample(cat_, H = 64, W = 16,
+                                                anchor_ids = c(1L, 2L),
+                                                variable_config = vc)),
     future.seed = 2024L)
   a <- run(); b <- run()
   expect_identical(a, b)                     # reproducible under a seed

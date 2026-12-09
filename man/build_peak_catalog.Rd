@@ -55,7 +55,7 @@ on your cohort.}
 \value{
 An object of class \code{peak_catalog} with fields:
 \describe{
-\item{compounds}{tibble of compound entries — one row per
+\item{compounds}{tibble of compound entries -- one row per
 compound with columns \verb{compound_id, rt_loc, cv_loc, location_sd_rt, location_sd_cv, n_observations, n_samples, prevalence}, and list-columns \verb{sigma_rt_obs, sigma_cv_obs, intensity_obs, rt_frac_obs, cv_frac_obs, member_indices}, plus
 \verb{rt_seconds_obs, cv_volts_obs} when physical positions exist and
 \code{sample_idx_obs} (source sample of each observation) when data
@@ -84,7 +84,7 @@ AND spanning \verb{>= min_support_frac} of samples. These are the
 \item{small_clusters}{clusters with >= 2 observations but below
 the sample-support threshold. Might be sporadic contamination,
 small compounds, or peaks from just a few subjects.}
-\item{singletons}{clusters of size 1 — peaks that didn't co-locate
+\item{singletons}{clusters of size 1 -- peaks that didn't co-locate
 with any other pool peak. Often noise, but worth inspecting.}
 }
 }

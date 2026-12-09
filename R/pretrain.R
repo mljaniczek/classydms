@@ -101,7 +101,7 @@ pretrain_denoising <- pretrain_autoencoder
 #' original `peak_params` object.
 #'
 #' **For real pretraining runs prefer
-#' [pretrain_denoising_online()] with `catalog = your_catalog`** — that
+#' [pretrain_denoising_online()] with `catalog = your_catalog`** -- that
 #' generates fresh batches per training step, so the model can see
 #' effectively unlimited unique synthetic samples with constant memory.
 #' This pre-alloc version holds the full `n_synthetic` × H × W tensor
@@ -227,7 +227,7 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   target BEFORE normalization. Matches the dust thresholding
 #'   applied to real data via [baseline_basement()] so synthetic and
 #'   real samples have the same sparsity profile entering the encoder.
-#'   **Default `0.01`** — was `0` previously, which produced dense
+#'   **Default `0.01`** -- was `0` previously, which produced dense
 #'   synthetic Z matrices that mismatched real (baseline_basement'ed)
 #'   validation samples and pushed the encoder toward feature collapse.
 #'   Set to `0` to disable. If your real preprocessing uses a
@@ -255,15 +255,17 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   peaks are drawn with correspondingly higher intensity (matching
 #'   the physical coupling in real GC-DMS). `"marginal"` reverts to
 #'   independent log-normal draws.
-#' @param noise_scale Passed to [generate_one_synthetic()]. Multiplier
-#'   on the noise SD used at synthesis time. `1.0` (default) uses
+#' @param noise_scale Passed to the generators. Multiplier on the
+#'   background noise values at synthesis time (the non-zero values of
+#'   the zero-inflated noise model, not how many pixels are non-zero;
+#'   the SD for legacy catalogs). `1.0` (default) uses
 #'   real-cohort noise levels; larger values increase the corruption
 #'   the denoising autoencoder must learn to remove, which typically
 #'   improves encoder feature quality up to some optimum
 #'   (Vincent et al. 2008). Sweep `c(1, 3, 5, 10)` and pick the
 #'   largest value that doesn't degrade real-validation MSE. Accepts
 #'   a **length-2 vector** `c(min, max)` to draw a fresh noise scale
-#'   per sample uniformly from that range — teaches the encoder to
+#'   per sample uniformly from that range -- teaches the encoder to
 #'   handle varying real-instrument noise levels rather than assuming
 #'   a fixed floor. Recommended range for the "wild" recipe:
 #'   `c(1.0, 3.0)`.
@@ -306,30 +308,30 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   `contamination_config` (say 30–100 peaks, intensity 0.3–1.0) and
 #'   `noise_scale` bumped ~2×. This teaches the encoder to strip
 #'   apparatus contamination and unfamiliar peaks while preserving
-#'   the catalog compound structure — the actual denoising objective
+#'   the catalog compound structure -- the actual denoising objective
 #'   the training loss is measuring. Layers can't appear in both
 #'   vectors; naming a layer whose config is `NULL` produces a warning.
 #' @param contamination_schedule Optional named list of regime weights
 #'   giving stochastic per-sample variation in contamination level.
 #'   Currently uses fixed scale multipliers: `clean = 0x`,
-#'   `light = 0.3x`, `heavy = 1x` — where the multiplier scales BOTH
+#'   `light = 0.3x`, `heavy = 1x` -- where the multiplier scales BOTH
 #'   `contamination_config$n_per_sample` and `intensity_range`. Weights
 #'   normalize automatically. Example:
 #'   `contamination_schedule = list(clean = 0.3, light = 0.4, heavy = 0.3)`
 #'   makes 30% of samples clean, 40% lightly contaminated, 30% heavily
 #'   contaminated. Prevents the encoder from overfitting to
-#'   "always messy" — real skin GC-DMS ranges from clean to messy per
+#'   "always messy" -- real skin GC-DMS ranges from clean to messy per
 #'   subject, and the encoder should generalize to both extremes.
 #'   Requires `contamination_config` (the config to scale) and
 #'   `anchor_ids` (the three-layer path). `NULL` (default) disables
-#'   scheduling — every sample uses the full `contamination_config`.
+#'   scheduling -- every sample uses the full `contamination_config`.
 #' @param mask_config Optional list enabling MAE-style masking
 #'   augmentation. When provided, zeros out random rectangles from
 #'   the NOISY input only (target unchanged), forcing the encoder to
 #'   reconstruct the masked regions from surrounding context. Fields:
-#'   `n_rects = c(min, max)` (default `c(3L, 5L)`) — how many
+#'   `n_rects = c(min, max)` (default `c(3L, 5L)`) -- how many
 #'   rectangles per sample, drawn uniformly; `size_frac = c(min, max)`
-#'   (default `c(0.05, 0.15)`) — each rectangle's area as a fraction
+#'   (default `c(0.05, 0.15)`) -- each rectangle's area as a fraction
 #'   of image size, drawn uniformly per rectangle. Aspect ratio is
 #'   randomized per rectangle in `[0.5, 2.0]`. `NULL` (default)
 #'   disables masking. Regularizes against synthetic-pixel-pattern
@@ -350,7 +352,7 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   (stochastic).
 #' @param affine_shift_prob Bernoulli probability that any given
 #'   sample (or group; see `shift_group_size`) gets an affine shift.
-#'   Default `1.0` — every sample when `affine_shift_rt`/`cv` > 0.
+#'   Default `1.0` -- every sample when `affine_shift_rt`/`cv` > 0.
 #'   Set to e.g. `0.6` to have 40% of samples receive NO shift
 #'   (better mimics real acquisition where most runs are well-aligned
 #'   and only some drift).
@@ -372,25 +374,25 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   `stripe_noise_config$grouped = TRUE`.
 #' @param baseline_drift_config Optional list controlling smooth
 #'   low-frequency baseline drift added to the NOISY input only
-#'   (clean target untouched — this is corruption the encoder must
+#'   (clean target untouched -- this is corruption the encoder must
 #'   strip, teaching it to ignore residual baseline that AsLS didn't
 #'   fully remove). Fields:
-#'   - `prob` (default `0.3`) — Bernoulli fraction of samples that
+#'   - `prob` (default `0.3`) -- Bernoulli fraction of samples that
 #'     get baseline drift.
-#'   - `direction` (`"rt"`, `"cv"`, or `"both"`, default `"rt"`) —
+#'   - `direction` (`"rt"`, `"cv"`, or `"both"`, default `"rt"`) --
 #'     axis of variation. `"both"` adds an outer sum of two 1D drifts.
-#'     May be a subset e.g. `c("rt", "cv")` — one sampled per sample.
+#'     May be a subset e.g. `c("rt", "cv")` -- one sampled per sample.
 #'   - `shape` (`"polynomial"` or `"sinusoid"`, default
-#'     `"polynomial"`) — smooth 1D function family.
-#'   - `order` (default `c(2L, 4L)`) — polynomial-order range; per
+#'     `"polynomial"`) -- smooth 1D function family.
+#'   - `order` (default `c(2L, 4L)`) -- polynomial-order range; per
 #'     sample an integer is drawn from this range (ignored for
 #'     sinusoid).
-#'   - `amplitude` (default `c(0.02, 0.10)`) — peak-to-peak amplitude
+#'   - `amplitude` (default `c(0.02, 0.10)`) -- peak-to-peak amplitude
 #'     range as a fraction of image intensity units; drawn per sample.
 #' @param anchor_dropout Per-sample Bernoulli drop probability applied
 #'   to the anchor set before rendering. Each sample, each anchor
 #'   compound is independently dropped with this probability;
-#'   surviving anchors fire as usual. Default `0.0` — all anchors
+#'   surviving anchors fire as usual. Default `0.0` -- all anchors
 #'   always fire (backward-compatible). Recommended `0.1`–`0.2` to
 #'   simulate real subject-to-subject compound absence.
 #' @param anchor_draw `"all"` (default) or `"prevalence"`; see
@@ -409,15 +411,15 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   column-correlated stripe noise added to the NOISY input on a
 #'   fraction of samples. Simulates thermal / electrical acquisition
 #'   artifacts. Fields:
-#'   - `prob` (default `0.2`) — Bernoulli fraction of samples that
+#'   - `prob` (default `0.2`) -- Bernoulli fraction of samples that
 #'     get stripe noise this batch.
-#'   - `direction` (`"rt"` or `"cv"`, default `"rt"`) — direction
+#'   - `direction` (`"rt"` or `"cv"`, default `"rt"`) -- direction
 #'     along which the noise is 1-D correlated. `"rt"` gives
 #'     horizontal bands (one noise value per row, tiled across
 #'     cols); `"cv"` gives vertical bands.
-#'   - `intensity` (default `c(0.05, 0.15)`) — length-2 SD range
+#'   - `intensity` (default `c(0.05, 0.15)`) -- length-2 SD range
 #'     for the 1-D noise. Drawn uniformly per sample.
-#'   - `grouped` (default `FALSE`) — when `TRUE`, the stripe amplitude
+#'   - `grouped` (default `FALSE`) -- when `TRUE`, the stripe amplitude
 #'     AND pattern are drawn once per shift group (see
 #'     `shift_group_size`) and shared across all samples in that
 #'     group, so a whole "acquisition session" gets the same stripe.
@@ -426,10 +428,10 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   RT warp applied identically to clean and noisy. Simulates
 #'   column-condition drift where later peaks shift more than early
 #'   peaks. Fields:
-#'   - `strength` (default `0.02`) — fractional shift at the LAST
+#'   - `strength` (default `0.02`) -- fractional shift at the LAST
 #'     row (`s * H` pixels). Linear ramp from 0 at row 1. Sign is
 #'     randomized per sample. `|strength|` must be `< 0.5`.
-#'   - `prob` (default `1.0`) — Bernoulli fraction of samples that
+#'   - `prob` (default `1.0`) -- Bernoulli fraction of samples that
 #'     get warped.
 #'   Nearest-neighbor row indexing (O(H) per sample).
 #' @param variable_source_peak_params Optional `peak_params` bundle
@@ -437,7 +439,7 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   layer via [generate_one_synthetic()] instead of the default
 #'   catalog-clustered path. When provided, each sample's variable
 #'   layer is generated by bootstrapping real observed peaks from
-#'   this bundle — real per-peak morphology, empirical location
+#'   this bundle -- real per-peak morphology, empirical location
 #'   distribution, coupled `(sigma_rt, sigma_cv, intensity)` triples.
 #'   Peak count is driven by
 #'   `variable_source_peak_params$n_peaks$mean/sd` (each sample draws
@@ -448,14 +450,14 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   controlled by `variable_config`.
 #' @param peak_shape One of `"gaussian"` (default), `"emg"`, or
 #'   `"mix"`. Selects the per-peak shape family:
-#'   - `"gaussian"` — symmetric Gaussian on both axes. Preserves
+#'   - `"gaussian"` -- symmetric Gaussian on both axes. Preserves
 #'     previous behavior exactly.
-#'   - `"emg"` — bi-Gaussian along RT (symmetric on the left of the
+#'   - `"emg"` -- bi-Gaussian along RT (symmetric on the left of the
 #'     peak center, tail-stretched on the right). CV stays symmetric.
 #'     Approximates the asymmetric shape of real GC peaks (sharp
 #'     leading edge, gentle trailing edge). Tau (right-side widening
 #'     factor) drawn per peak from `emg_tau_range`.
-#'   - `"mix"` — per peak, Bernoulli(`emg_mix_prob`) picks EMG;
+#'   - `"mix"` -- per peak, Bernoulli(`emg_mix_prob`) picks EMG;
 #'     otherwise Gaussian. Gives a natural mix of symmetric and
 #'     asymmetric peaks per sample. Recommended when transitioning
 #'     from pure-Gaussian to EMG since real cohorts have both.
@@ -509,19 +511,19 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   `c(16L, 32L, 64L, 128L, 128L)` for 128-dim latent;
 #'   `c(16L, 32L, 64L, 128L, 256L)` for 256-dim latent (adds a 1x1
 #'   projection on top). Same 32x/4x RT/CV spatial downsample
-#'   regardless — only channel counts differ. Downstream classifier
+#'   regardless -- only channel counts differ. Downstream classifier
 #'   and feature extractor auto-detect the latent dim from the
 #'   trained encoder, so no other args need updating.
 #' @param encoder_dropout Channel-dropout probability for the encoder
 #'   (see [dms_encoder()]). Applied via `nn_dropout2d` between
-#'   residual block groups — whole feature-map channels are zeroed
+#'   residual block groups -- whole feature-map channels are zeroed
 #'   independently with probability `encoder_dropout`. Standard
 #'   regularization to reduce overfit to the synthetic distribution
 #'   and improve transferability of encoder features to real data.
 #'   Default `0.0` disables dropout (backward-compatible).
 #'   Recommended try-values `0.1` and `0.2` when real-validation MSE
 #'   plateaus or begins rising past a certain epoch. Decoder is left
-#'   clean — only encoder-side matters for downstream transfer.
+#'   clean -- only encoder-side matters for downstream transfer.
 #'   Dropout is training-only; encoder$eval() disables it for
 #'   feature extraction and inference automatically.
 #' @param device "cpu" or "cuda".
@@ -569,7 +571,7 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   `clean_layers`, `noise_layers`, `mask_config`, `affine_shift_rt/cv`,
 #'   `shift_group_size`, `baseline_drift_config`)
 #'   should match the original run. Values that differ trigger a
-#'   warning on load listing the mismatches — training continues with
+#'   warning on load listing the mismatches -- training continues with
 #'   the CURRENT-call values, but the model was trained so far under
 #'   the manifest values. To resume identically, read the manifest and
 #'   copy its `hyperparams` list:
@@ -590,7 +592,7 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'      drop it before splicing (the original `noise_scale` still lives
 #'      in the same hp list, so scalar/range detection re-runs cleanly).
 #'   2. `epochs` and `save_path` are the two things you typically override
-#'      at resume time — the former to extend training past the original
+#'      at resume time -- the former to extend training past the original
 #'      target, the latter to overwrite the same encoder file.
 #' @param seed RNG seed.
 #' @param verbose Whether to print epoch progress.
@@ -599,6 +601,10 @@ pretrain_autoencoder_from_catalog <- function(catalog, H, W,
 #'   `val_loss_history`, `real_val_loss_history`, `presence_loss_history`,
 #'   `val_presence_auc_history` (macro per-compound AUC on the synthetic
 #'   val set), `batch_loss_stats`, and `total_samples`.
+#' @param catalog Optional `peak_catalog` ([build_peak_catalog()] /
+#'   [build_universal_catalog()]); pass it or `peak_params`. Synthetic
+#'   images are generated from it; it is required for the three-layer
+#'   path (`anchor_ids`, `variable_config`, `contamination_config`).
 #' @export
 pretrain_denoising_online <- function(peak_params = NULL, H, W,
                                        steps_per_epoch = 500L,
@@ -721,7 +727,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
       stop("Layer(s) in BOTH clean_layers and noise_layers ",
            "(contradictory objective): ",
            paste(overlap, collapse = ", "), ".")
-    # Warn if user names a layer whose config wasn't passed — the layer
+    # Warn if user names a layer whose config wasn't passed -- the layer
     # will always render as zeros, which usually isn't what they meant.
     layer_configured <- c(
       anchors       = TRUE,
@@ -773,7 +779,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
   }
   # Masking augmentation. mask_config = NULL disables. Setting it
   # zeros out random rectangles from the NOISY input only (target
-  # left unchanged) — MAE-style corruption. Encoder must reconstruct
+  # left unchanged) -- MAE-style corruption. Encoder must reconstruct
   # the masked regions from surrounding context, which regularizes
   # against memorizing synthetic pixel patterns.
   if (!is.null(mask_config)) {
@@ -788,7 +794,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
   # Affine shift augmentation. Draws per-sample dRT and dCV and
   # coherently shifts BOTH the clean target and noisy input by the same
   # amount (zero-fill at newly-exposed edges). Data augmentation, not
-  # drift correction — the encoder learns that a compound at row r is
+  # drift correction -- the encoder learns that a compound at row r is
   # the same compound as one at row r+k, without penalizing itself.
   #
   # Each of affine_shift_rt / affine_shift_cv accepts:
@@ -825,7 +831,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
                         c(shift_cv_spec$lo, shift_cv_spec$hi)
                       else shift_cv_spec$hi
   use_affine <- shift_rt_spec$hi > 0L || shift_cv_spec$hi > 0L
-  # Bernoulli gate on the affine shift — probability that a given
+  # Bernoulli gate on the affine shift -- probability that a given
   # sample gets a shift at all. When 1.0 (default) every sample gets
   # a fresh dr/dc; when < 1, that fraction of samples gets NO shift
   # (dr = dc = 0). Simulates real acquisitions where alignment is
@@ -837,7 +843,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
   # Bernoulli activation all coherent), the next N share another, etc.
   # Also accepts c(N_lo, N_hi): each successive group draws its own
   # size from Uniform(N_lo, N_hi) so group boundaries THEMSELVES vary
-  # within a batch — matches real acquisition where sessions differ
+  # within a batch -- matches real acquisition where sessions differ
   # in length. Default 1L reproduces the current per-sample-independent
   # behavior. Scalar N = batch_size models each batch as one
   # "acquisition session" in which every sample drifted the same way.
@@ -860,7 +866,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
   shift_group_size <- if (shift_group_size_spec$stochastic)
                         c(shift_group_size_spec$lo, shift_group_size_spec$hi)
                       else shift_group_size_spec$hi
-  # anchor_dropout validation (passthrough — sample-time enforcement is
+  # anchor_dropout validation (passthrough -- sample-time enforcement is
   # inside generate_noisy_pretrain_sample).
   if (anchor_dropout < 0 || anchor_dropout >= 1)
     stop("anchor_dropout must be in [0, 1).")
@@ -1034,7 +1040,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
             paste0("peak_catalog (", nrow(catalog$compounds), " compounds)")
           else "peak_params")
   if (split_layers) {
-    message("  Denoising split — clean_layers: {",
+    message("  Denoising split -- clean_layers: {",
             paste(clean_layers, collapse = ", "),
             "}, noise_layers: {",
             if (length(noise_layers)) paste(noise_layers, collapse = ", ")
@@ -1133,7 +1139,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
             variable_source_peak_params$n_peaks_detected,
             " peaks in pool, ",
             variable_source_peak_params$n_samples,
-            " source samples) — bypasses variable_config")
+            " source samples) -- bypasses variable_config")
   }
   if (peak_shape != "gaussian") {
     message("  Peak shape: ", peak_shape,
@@ -1155,7 +1161,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
             " (no dust thresholding; synthetic will be dense)")
   message("  noisy_dust_threshold (noisy input): ", noisy_dust_threshold,
           if (noisy_dust_threshold == 0)
-            " (noisy input unclipped — contamination + sensor noise pass through)"
+            " (noisy input unclipped -- contamination + sensor noise pass through)"
           else "")
   message("  location_mode: ", location_mode,
           if (location_mode == "empirical")
@@ -1237,7 +1243,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
         # Verify that training-affecting args on THIS call match the ones
         # recorded in the manifest. Mismatch means continuing with a
         # DIFFERENT training distribution than what the model was trained
-        # on so far — usually a mistake. Warn per mismatch so the user
+        # on so far -- usually a mistake. Warn per mismatch so the user
         # can decide whether to abort and re-run.
         current_vals <- list(
           H = H, W = W, batch_size = batch_size, lr = lr,
@@ -1418,7 +1424,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
       matrix(gen_1d(H), nrow = H, ncol = W)
     } else if (direction == "cv") {
       matrix(gen_1d(W), nrow = H, ncol = W, byrow = TRUE)
-    } else {  # both — outer sum of two 1D drifts
+    } else {  # both -- outer sum of two 1D drifts
       d_rt <- gen_1d(H); d_cv <- gen_1d(W)
       matrix(d_rt, nrow = H, ncol = W) +
         matrix(d_cv, nrow = H, ncol = W, byrow = TRUE)
@@ -1814,7 +1820,7 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
 #'
 #' Same training loop as [pretrain_autoencoder_from_catalog()] but each
 #' synthetic sample is generated via
-#' [generate_noisy_pretrain_sample()] — an anchor backbone plus
+#' [generate_noisy_pretrain_sample()] -- an anchor backbone plus
 #' optional variable-catalog and contamination layers. The extra
 #' variability is intended to teach the encoder to expect real-world
 #' skin-VOC characteristics: consistent backbone, per-sample dietary /
@@ -1823,13 +1829,13 @@ pretrain_denoising_online <- function(peak_params = NULL, H, W,
 #' **For real pretraining runs prefer
 #' [pretrain_denoising_online()] with `catalog = your_catalog`,
 #' `anchor_ids = ids`, and the same `variable_config` /
-#' `contamination_config`** — that path is online (fresh batches per
+#' `contamination_config`** -- that path is online (fresh batches per
 #' step) so training data isn't capped at `n_synthetic`. This pre-alloc
 #' version stays available for smoke tests.
 #'
 #' To reproduce the current `pretrain_autoencoder_from_catalog()`
 #' behavior, pass `variable_config = NULL` and `contamination_config = NULL`
-#' — the samples will contain only the anchor set (fired at 100 percent).
+#' -- the samples will contain only the anchor set (fired at 100 percent).
 #'
 #' @param catalog A `peak_catalog` object.
 #' @param H,W Synthetic image dimensions.

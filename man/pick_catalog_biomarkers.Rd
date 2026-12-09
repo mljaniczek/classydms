@@ -30,7 +30,7 @@ each compound's \code{intensity_obs}. Same idea as in
 \item{seed}{Optional RNG seed.}
 }
 \value{
-Integer vector of length \code{n_biomarkers} — the selected
+Integer vector of length \code{n_biomarkers} -- the selected
 compound_ids.
 }
 \description{
@@ -40,7 +40,7 @@ quantile. Analogous to \code{\link[=holdout_biomarkers]{holdout_biomarkers()}} f
 flow.
 }
 \details{
-Unlike the peak_params version, no "protect radius" is needed —
+Unlike the peak_params version, no "protect radius" is needed --
 catalog compounds already sit at discrete positions with no
 overlap between them, so background compounds (all the non-selected
 entries) can't land in biomarker regions.

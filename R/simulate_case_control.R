@@ -119,12 +119,22 @@ holdout_biomarkers <- function(peak_params,
   }
   if (!is.null(seed)) set.seed(seed)
 
-  # Restrict the eligible pool by intensity, if requested
+  # Templates reuse a real peak's widths: only peaks whose widths were
+  # measurable (estimate_peak_params() records NA otherwise) are eligible.
+  # Restrict the eligible pool by intensity, too, if requested.
   eligible <- seq_len(n_pool)
+  ok_width <- is.finite(peak_params$sigma_rt_raw) & peak_params$sigma_rt_raw > 0 &
+              is.finite(peak_params$sigma_cv_raw) & peak_params$sigma_cv_raw > 0
+  if (!all(ok_width)) {
+    eligible <- which(ok_width)
+    if (length(eligible) < n_biomarkers)
+      stop("Only ", length(eligible), " peaks have measurable widths, but ",
+           n_biomarkers, " biomarkers requested.")
+  }
   if (!is.null(min_intensity_quantile)) {
     thr <- as.numeric(stats::quantile(peak_params$intensity_raw,
                                         min_intensity_quantile))
-    eligible <- which(peak_params$intensity_raw >= thr)
+    eligible <- intersect(eligible, which(peak_params$intensity_raw >= thr))
     if (length(eligible) < n_biomarkers) {
       stop("Only ", length(eligible), " peaks at or above the ",
            min_intensity_quantile, " intensity quantile, but ",
@@ -485,20 +495,8 @@ simulate_case_control_cohort <- function(background_peak_params,
     }
 
     # --- Noise ---
-    if (add_noise &&
-        is.finite(background_peak_params$noise$mean) &&
-        is.finite(background_peak_params$noise$sd)) {
-      noise_sd <- max(1e-8, background_peak_params$noise$sd)
-      noise <- matrix(
-        abs(stats::rnorm(H * W,
-                         mean = background_peak_params$noise$mean,
-                         sd   = noise_sd)),
-        nrow = H, ncol = W
-      )
-      Z <- clean + noise
-    } else {
-      Z <- clean
-    }
+    noise <- if (add_noise) .draw_noise(background_peak_params$noise, H, W)
+    Z <- if (is.null(noise)) clean else clean + noise
 
     samples[[i]] <- list(
       path = paste0("simulated/", sample_names[i]),

@@ -60,6 +60,18 @@ cohort's observed hotspots.}
 Default \code{"joint"} couples per-peak sigma_rt / sigma_cv / intensity
 by resampling the observed triple.}
 
+\item{noise_scale}{Multiplier on the background noise values at
+generation time: the non-zero values of the zero-inflated noise
+model (not the share of pixels that are non-zero), or the SD for
+legacy \code{params} that carry only \code{noise$mean} / \code{noise$sd}.
+Default \code{1.0} uses the estimated real-cohort noise level. Larger values corrupt the input more aggressively,
+which is a useful regularization knob for the denoising
+autoencoder (Vincent et al. 2008): too little corruption lets
+the encoder pass the input through with minimal compression;
+too much destroys the signal. A typical sweep is
+\code{noise_scale = c(1, 3, 5, 10)}, looking at real-validation MSE
+for the sweet spot.}
+
 \item{seed}{Optional RNG seed for reproducibility.}
 }
 \value{

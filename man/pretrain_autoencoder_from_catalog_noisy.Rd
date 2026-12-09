@@ -57,7 +57,7 @@ List with \code{encoder}, \code{autoencoder}, \code{loss_history}, and the
 \description{
 Same training loop as \code{\link[=pretrain_autoencoder_from_catalog]{pretrain_autoencoder_from_catalog()}} but each
 synthetic sample is generated via
-\code{\link[=generate_noisy_pretrain_sample]{generate_noisy_pretrain_sample()}} — an anchor backbone plus
+\code{\link[=generate_noisy_pretrain_sample]{generate_noisy_pretrain_sample()}} -- an anchor backbone plus
 optional variable-catalog and contamination layers. The extra
 variability is intended to teach the encoder to expect real-world
 skin-VOC characteristics: consistent backbone, per-sample dietary /
@@ -67,11 +67,11 @@ host-genetic peaks, and contamination-like unfamiliar peaks.
 \strong{For real pretraining runs prefer
 \code{\link[=pretrain_denoising_online]{pretrain_denoising_online()}} with \code{catalog = your_catalog},
 \code{anchor_ids = ids}, and the same \code{variable_config} /
-\code{contamination_config}} — that path is online (fresh batches per
+\code{contamination_config}} -- that path is online (fresh batches per
 step) so training data isn't capped at \code{n_synthetic}. This pre-alloc
 version stays available for smoke tests.
 
 To reproduce the current \code{pretrain_autoencoder_from_catalog()}
 behavior, pass \code{variable_config = NULL} and \code{contamination_config = NULL}
-— the samples will contain only the anchor set (fired at 100 percent).
+-- the samples will contain only the anchor set (fired at 100 percent).
 }

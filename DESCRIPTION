@@ -1,7 +1,7 @@
 Package: classydms
 Type: Package
 Title: GC-DMS Disease Classification via Synthetic Pre-Training
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R: c(
     person("Margaret", "Janiczek", , "TODO@TODO.edu", role = c("aut", "cre")),
     person("Lin", "Cai", , "lcai@umass.edu", role = "ctb"),
@@ -46,6 +46,7 @@ Suggests:
     ggplot2,
     dplyr,
     tibble,
+    tidyr,
     knitr,
     rmarkdown,
     testthat (>= 3.0.0)

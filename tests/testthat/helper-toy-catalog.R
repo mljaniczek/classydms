@@ -1,6 +1,8 @@
 # Toy peak_catalog for generator tests: `n` compounds on a fraction-mode
 # canvas, each with a handful of valid (sigma_rt, sigma_cv, intensity)
-# observations and the given prevalence.
+# observations and the given prevalence. Its noise is the legacy
+# mean / sd form (pre-0.1.0 catalogs), which keeps the pretrain batch
+# fixtures valid and exercises the back-compatible noise path.
 make_toy_catalog <- function(prevalence = c(0.95, 0.9, 0.6, 0.4, 0.25,
                                             0.1, 0.05, 0.8, 0.5, 0.3),
                              n_obs = 4L) {
@@ -20,3 +22,8 @@ make_toy_catalog <- function(prevalence = c(0.95, 0.9, 0.6, 0.4, 0.25,
                       data_dims = cbind(rows = 120, cols = 24))),
     class = "peak_catalog")
 }
+
+# The legacy-noise warning is once per session; tests that check it reset
+# this flag themselves. Keep it from firing in unrelated tests.
+if (testthat::is_testing())
+  assign("warned_legacy", TRUE, envir = get(".noise_state", asNamespace("classydms")))
