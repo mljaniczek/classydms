@@ -27,7 +27,8 @@ generate_synthetic_dataset(
 
 \item{H, W}{Output image dimensions.}
 
-\item{add_noise}{If TRUE, add spatially-varying background noise.}
+\item{add_noise}{If TRUE, add background noise drawn from
+\code{params$noise} (see \code{\link[=estimate_peak_params]{estimate_peak_params()}}).}
 
 \item{size_jitter}{Per-peak random log-normal scale factor SD for size
 diversity. Default \code{0.15} (multiplicative variation of roughly
@@ -72,9 +73,11 @@ independent index is drawn. \code{"marginal"} reverts to independent
 log-normal draws for each attribute (the pre-\code{attribute_mode}
 behavior; wider peaks and higher intensity are uncorrelated).}
 
-\item{noise_scale}{Multiplier applied to \code{params$noise$sd} at
-generation time. Default \code{1.0} uses the estimated real-cohort
-noise level. Larger values corrupt the input more aggressively,
+\item{noise_scale}{Multiplier on the background noise values at
+generation time: the non-zero values of the zero-inflated noise
+model (not the share of pixels that are non-zero), or the SD for
+legacy \code{params} that carry only \code{noise$mean} / \code{noise$sd}.
+Default \code{1.0} uses the estimated real-cohort noise level. Larger values corrupt the input more aggressively,
 which is a useful regularization knob for the denoising
 autoencoder (Vincent et al. 2008): too little corruption lets
 the encoder pass the input through with minimal compression;

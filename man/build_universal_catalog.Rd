@@ -20,10 +20,18 @@ build_universal_catalog(
 \item{eps_rt, eps_cv}{Catalog clustering eps (fraction of image).}
 
 \item{min_support_frac}{Support threshold. Applies to the combined
-sample set — a compound must span at least this fraction of the
+sample set -- a compound must span at least this fraction of the
 total N samples.}
 
 \item{min_cluster_size}{Minimum peaks per cluster.}
+
+\item{coord_mode}{\code{"fraction"} (default) clusters on
+\code{rt_loc_raw} / \code{cv_loc_raw}; \code{"physical"} clusters on
+\code{rt_seconds_raw} / \code{cv_volts_raw} (requires \code{\link[=estimate_peak_params]{estimate_peak_params()}}
+to have been given \code{time_axes} / \code{cv_axes}). Either way the catalog
+stores fraction positions (\code{rt_frac}, \code{cv_frac}, \verb{*_frac_obs}) and,
+when available, physical ones (\code{rt_seconds}, \code{cv_volts},
+\code{rt_seconds_obs}, \code{cv_volts_obs}), all from the same member peaks.}
 
 \item{align}{Optional cross-cohort drift correction. \code{FALSE} (default)
 skips alignment. \code{TRUE} calls \code{\link[=align_across_cohorts]{align_across_cohorts()}} on

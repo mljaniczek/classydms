@@ -23,7 +23,7 @@ and \code{singletons} from the original.
 Randomly partitions the catalog's compounds into two sets. Useful
 for encoder-transfer experiments: pretrain the encoder on
 synthetic data generated from sub-catalog A, then simulate
-case/control data from sub-catalog B — biomarker compounds and
+case/control data from sub-catalog B -- biomarker compounds and
 background compounds in B are all guaranteed to have been unseen
 during pretraining.
 }

@@ -14,13 +14,21 @@ estimate_peak_params(
   min_sep_rt = 8,
   min_sep_cv = 2,
   grid = NULL,
+  max_radius_rt = 30L,
+  max_radius_cv = 10L,
+  peak_detection = c("nms", "greedy"),
   verbose = TRUE
 )
 }
 \arguments{
-\item{Z_list}{List of trimmed, normalized intensity matrices (real data).}
+\item{Z_list}{List of trimmed intensity matrices (real data), in the
+units synthetic images should have before normalization (floored,
+unnormalized; see Details on noise).}
 
 \item{Z_pretrim_list}{Optional list of pre-dust-threshold matrices.}
+
+\item{time_axes, cv_axes}{Optional per-sample RT (seconds) and CV (volts)
+axes; supplied by \code{grid} when given.}
 
 \item{top_k}{Maximum peaks to detect per sample (default 150).}
 
@@ -34,6 +42,14 @@ resampled onto (\code{\link[=resample_to_grid]{resample_to_grid()}}). Supplies \
 \code{cv_axes} for every sample, requires each matrix to be exactly
 \verb{grid$H x grid$W}, and is recorded on the result so catalogs and
 generators place peaks from seconds / volts through it.}
+
+\item{max_radius_rt, max_radius_cv}{Furthest a half-height crossing is
+searched for either side of the apex (default 30 rows, 10 columns;
+real GC-DMS peaks are about sigma 8 rows, FWHM 19).}
+
+\item{peak_detection}{\code{"nms"} (default) or \code{"greedy"} (pre-0.1.0
+behaviour, for reproducing old peak tables only); see
+\code{\link[=pick_peak_centers]{pick_peak_centers()}}.}
 
 \item{verbose}{Whether to print diagnostic messages (default TRUE).}
 }
@@ -49,18 +65,43 @@ and \code{sample_names} is \code{names(Z_list)} for lookup. \code{data_dims} is 
 dims, which the generators use to place fraction positions on a
 centre-padded canvas. These enable
 per-sample analyses (e.g. sample-level shift/clustering) without
-changing existing callers.
+changing existing callers. \code{sigma_rt_raw} / \code{sigma_cv_raw} may be
+\code{NA} (width not measurable). \code{noise} is a list with \code{model = "zero_inflated"}, \code{p_nonzero}, \code{probs}, \code{quantiles}, \code{n_background},
+\code{n_nonzero}, and the legacy \code{mean} / \code{sd} of the non-zero
+background values.
 }
 \description{
 Pools all samples (cases and controls together; no labels used) and
 extracts empirical distributions of: number of peaks per sample, peak
 locations (as fractions of image dimensions), peak widths (sigma_RT,
 sigma_CV) measured at \code{frac_height} height and converted to Gaussian
-sigmas, peak intensities, and background noise mean / SD. Widths are
+sigmas, peak intensities, and the background noise. Widths are
 fitted to log-normal distributions.
 }
 \details{
-If \code{Z_pretrim_list} is provided (pre-dust-threshold matrices), peak
-width measurement uses the pre-thresholded data as a fallback to
-preserve peak flanks that the dust thresholding zeroed out.
+\strong{Peaks} are the local maxima found by \code{\link[=pick_peak_centers]{pick_peak_centers()}}:
+non-maximum suppression within \code{min_sep_rt} rows and \code{min_sep_cv}
+columns, strongest \code{top_k} kept. \code{peak_detection = "greedy"} restores
+the pre-0.1.0 detector, which also accepted non-maximum pixels on the
+flanks of broad peaks.
+
+\strong{Widths} are interpolated \code{frac_height} crossings either side of the
+apex (\code{\link[=peak_width_at]{peak_width_at()}}), searched up to \code{max_radius_rt} rows and
+\code{max_radius_cv} columns, and converted to a Gaussian sigma for that
+height (\verb{width / (2 sqrt(2 log(1 / frac_height)))}). A peak with no
+crossing on an axis (search radius or image edge reached, or the
+profile rises into a taller peak) gets \code{NA} on that axis; it stays in
+the per-peak vectors, and catalog building and the generators skip
+its widths. The verbose output reports the NA rate. If
+\code{Z_pretrim_list} is provided (pre-dust-threshold matrices), widths are
+measured on it, so flanks the dust threshold zeroed out still count.
+
+\strong{Noise} is measured on the background: every pixel outside 1.5x
+each peak's width either side of its apex (the search radius when the
+width is \code{NA}). After baseline clipping and the dust floor most of it
+is exactly zero, so \code{noise} records the share of background pixels
+that are non-zero (\code{p_nonzero}) and the quantiles of the non-zero
+values (\code{quantiles} at \code{probs}), in the units of \code{Z_list}. Estimate on
+the matrices the generators should resemble before normalization
+(floored, unnormalized).
 }

@@ -22,87 +22,164 @@ robust_eps <- function(Z, q = 0.95, frac = 0.01) {
 
 #' Measure peak width at a fraction of peak height (FWHM-style)
 #'
-#' Scans outward from a peak center along rows and columns until the
-#' intensity drops below `frac_height` times the center value, returning
-#' the width in pixels along each axis. Bounded by `max_radius_*` to prevent
-#' walking into adjacent peaks.
+#' Walks outward from a peak apex along its row and column until the
+#' intensity first drops below `frac_height` times the apex value, and
+#' interpolates the crossing between the last pixel at or above that
+#' level and the first one below it (in log intensity, which is exact
+#' for a Gaussian flank; linearly when the outer pixel is zero). The width along each axis is
+#' the distance between its two crossings, in (fractional) pixels.
+#'
+#' A side has no crossing, and the width on that axis is `NA`, when the
+#' walk reaches the image edge or `max_radius_*` pixels first, or meets a
+#' pixel taller than the apex (the profile runs into a taller peak). `NA`
+#' means "not measurable", never a substitute width.
 #'
 #' @param Z Intensity matrix.
-#' @param r0,c0 Peak center indices (1-based).
+#' @param r0,c0 Peak apex indices (1-based).
 #' @param frac_height Fraction of peak height defining the width boundary
 #'   (default 0.5, i.e., FWHM).
-#' @param eps Floor below which intensities are treated as zero.
-#' @param max_radius_rt,max_radius_cv Maximum walk distance per axis.
-#' @return Named numeric vector with `rt` and `cv` widths in pixels.
+#' @param eps Apex floor: apexes at or below it give `NA` widths.
+#' @param max_radius_rt,max_radius_cv Furthest a crossing is searched for
+#'   on each side of the apex, in pixels (defaults 30 rows, 10 columns).
+#' @return Named numeric vector `c(rt = , cv = )` of widths in pixels.
 #' @keywords internal
 peak_width_at <- function(Z, r0, c0, frac_height = 0.5, eps = 0,
-                          max_radius_rt = Inf, max_radius_cv = Inf) {
-  R <- nrow(Z); C <- ncol(Z)
+                          max_radius_rt = 30L, max_radius_cv = 10L) {
+  r0 <- as.integer(r0); c0 <- as.integer(c0)   # drop names (e.g. "r", "c")
   h0 <- Z[r0, c0]
   if (!is.finite(h0) || h0 <= max(eps, 0)) return(c(rt = NA_real_, cv = NA_real_))
-
   thr <- frac_height * h0
-
-  r_lo <- r0
-  while (r_lo > 1 && (r0 - r_lo + 1) < max_radius_rt &&
-         Z[r_lo - 1, c0] >= thr) r_lo <- r_lo - 1
-  r_hi <- r0
-  while (r_hi < R && (r_hi - r0 + 1) < max_radius_rt &&
-         Z[r_hi + 1, c0] >= thr) r_hi <- r_hi + 1
-  w_rt <- r_hi - r_lo + 1
-
-  c_lo <- c0
-  while (c_lo > 1 && (c0 - c_lo + 1) < max_radius_cv &&
-         Z[r0, c_lo - 1] >= thr) c_lo <- c_lo - 1
-  c_hi <- c0
-  while (c_hi < C && (c_hi - c0 + 1) < max_radius_cv &&
-         Z[r0, c_hi + 1] >= thr) c_hi <- c_hi + 1
-  w_cv <- c_hi - c_lo + 1
-
-  c(rt = w_rt, cv = w_cv)
+  side <- function(v, i0, step, max_r) {
+    n <- length(v)
+    for (k in seq_len(max_r)) {
+      i <- i0 + step * k
+      if (i < 1L || i > n) return(NA_real_)
+      vi <- v[i]
+      if (!is.finite(vi) || vi > h0) return(NA_real_)
+      if (vi < thr) {
+        prev <- v[i - step]
+        # Interpolate in log space (exact for a Gaussian between two
+        # pixels on the same side of its apex); linearly when the outer
+        # pixel is zero (dust-floored).
+        t <- if (vi > 0) log(prev / thr) / log(prev / vi)
+             else (prev - thr) / (prev - vi)
+        return(k - 1 + t)
+      }
+    }
+    NA_real_
+  }
+  col <- Z[, c0]; row <- Z[r0, ]
+  c(rt = side(col, r0, -1L, max_radius_rt) + side(col, r0, 1L, max_radius_rt),
+    cv = side(row, c0, -1L, max_radius_cv) + side(row, c0, 1L, max_radius_cv))
 }
 
-#' Greedily select top-K peak centers with spatial separation
+# Gaussian sigma from a width measured at a fraction of peak height. A
+# Gaussian is `frac_height` of its apex at sigma * sqrt(2 log(1/f)) either
+# side, so the width there is 2 sigma sqrt(2 log(1/f)) (2.3548 sigma at
+# half height).
+.width_to_sigma <- function(width, frac_height) {
+  width / (2 * sqrt(2 * log(1 / frac_height)))
+}
+
+# Running maximum over a (2 hr + 1) x (2 hc + 1) window centred on each
+# pixel (separable: rows, then columns). Off-image pixels are ignored.
+.window_max <- function(Z, hr, hc) {
+  shift_max <- function(M, h, along_rows) {
+    out <- M
+    n <- if (along_rows) nrow(M) else ncol(M)
+    for (d in seq_len(min(h, n - 1L))) {
+      a <- seq_len(n - d); b <- a + d
+      if (along_rows) {
+        out[a, ] <- pmax(out[a, ], M[b, ]); out[b, ] <- pmax(out[b, ], M[a, ])
+      } else {
+        out[, a] <- pmax(out[, a], M[, b]); out[, b] <- pmax(out[, b], M[, a])
+      }
+    }
+    out
+  }
+  shift_max(shift_max(Z, hr, TRUE), hc, FALSE)
+}
+
+# TRUE where at least one of a pixel's 8 neighbours is positive.
+.has_nonzero_neighbour <- function(Z) {
+  R <- nrow(Z); C <- ncol(Z)
+  P <- matrix(FALSE, R + 2L, C + 2L)
+  P[2:(R + 1L), 2:(C + 1L)] <- Z > 0
+  out <- matrix(FALSE, R, C)
+  for (dr in -1:1) for (dc in -1:1) {
+    if (dr == 0L && dc == 0L) next
+    out <- out | P[(2:(R + 1L)) + dr, (2:(C + 1L)) + dc]
+  }
+  out
+}
+
+#' Select peak apexes by non-maximum suppression
 #'
-#' Returns up to `top_k` local-maximum pixels, ranked by intensity, subject
-#' to a minimum separation constraint to prevent double-counting overlapping
-#' peaks.
+#' A pixel is a candidate peak center when it is above `eps` and is the
+#' maximum of the window of pixels closer than `min_sep_rt` rows *and*
+#' `min_sep_cv` columns to it (non-maximum suppression). Candidates are
+#' then accepted greedily by intensity under the same separation rule,
+#' which only matters for ties (flat-topped peaks), and the strongest
+#' `top_k` are returned. Every returned center is therefore a local
+#' maximum, and no two are closer than the separation window. An
+#' isolated non-zero pixel (all 8 neighbours zero, as dust-floored noise
+#' speckles are) is noise, not a peak, and is never a center.
+#'
+#' `method = "greedy"` reproduces the pre-0.1.0 behaviour: every pixel
+#' above `eps`, strongest first, is accepted when it is far enough from
+#' the centers already accepted, whether or not it is a local maximum.
+#' On broad peaks and ridges that places a "center" every `min_sep_rt`
+#' rows along the peak and on its flanks. Kept only to reproduce old
+#' peak tables.
 #'
 #' @param Z Intensity matrix.
 #' @param top_k Maximum number of peaks to return.
 #' @param eps Threshold below which pixels are not considered peak candidates.
 #'   If `NULL`, uses [robust_eps()].
-#' @param min_sep_rt,min_sep_cv Minimum pixel separation between peaks.
-#' @return Integer matrix with two columns (`r`, `c`) giving peak indices.
+#' @param min_sep_rt,min_sep_cv Minimum pixel separation between peaks: two
+#'   centers are allowed only if they are at least `min_sep_rt` rows *or*
+#'   `min_sep_cv` columns apart.
+#' @param method `"nms"` (default) or `"greedy"` (legacy), see Details.
+#' @return Integer matrix with two columns (`r`, `c`) giving peak indices,
+#'   strongest first.
 #' @keywords internal
 pick_peak_centers <- function(Z, top_k = 30, eps = NULL,
-                               min_sep_rt = 8, min_sep_cv = 2) {
+                               min_sep_rt = 8, min_sep_cv = 2,
+                               method = c("nms", "greedy")) {
+  method <- match.arg(method)
   R <- nrow(Z); C <- ncol(Z)
   if (is.null(eps)) eps <- robust_eps(Z)
+  empty <- matrix(integer(0), ncol = 2, dimnames = list(NULL, c("r", "c")))
 
-  idx <- which(Z > eps)
-  if (length(idx) == 0) {
-    return(matrix(integer(0), ncol = 2,
-                  dimnames = list(NULL, c("r","c"))))
+  if (method == "nms") {
+    Zf <- Z
+    Zf[!is.finite(Zf)] <- -Inf
+    wmax <- .window_max(Zf, max(0L, ceiling(min_sep_rt) - 1L),
+                        max(0L, ceiling(min_sep_cv) - 1L))
+    idx <- which(Zf > eps & Zf >= wmax & .has_nonzero_neighbour(Zf))
+  } else {
+    idx <- which(Z > eps)
   }
+  if (length(idx) == 0) return(empty)
   ord <- idx[order(Z[idx], decreasing = TRUE)]
-  centers <- matrix(integer(0), ncol = 2,
-                    dimnames = list(NULL, c("r","c")))
+  rc_all <- arrayInd(ord, .dim = c(R, C))
 
+  keep_r <- integer(min(top_k, length(ord)))
+  keep_c <- keep_r
+  n <- 0L
   for (k in seq_along(ord)) {
-    if (nrow(centers) >= top_k) break
-    rc <- arrayInd(ord[k], .dim = c(R, C))
-    r0 <- rc[1]; c0 <- rc[2]
-    if (nrow(centers) == 0) {
-      centers <- rbind(centers, c(r0, c0))
-      next
+    if (n >= top_k) break
+    r0 <- rc_all[k, 1]; c0 <- rc_all[k, 2]
+    if (n > 0L) {
+      dr <- abs(keep_r[seq_len(n)] - r0)
+      dc <- abs(keep_c[seq_len(n)] - c0)
+      if (!all(dr >= min_sep_rt | dc >= min_sep_cv)) next
     }
-    dr <- abs(centers[,1] - r0)
-    dc <- abs(centers[,2] - c0)
-    if (all(dr >= min_sep_rt | dc >= min_sep_cv)) {
-      centers <- rbind(centers, c(r0, c0))
-    }
+    n <- n + 1L
+    keep_r[n] <- r0; keep_c[n] <- c0
   }
+  centers <- cbind(r = keep_r[seq_len(n)], c = keep_c[seq_len(n)])
+  storage.mode(centers) <- "integer"
   centers
 }
 

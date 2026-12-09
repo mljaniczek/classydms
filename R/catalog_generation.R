@@ -8,7 +8,7 @@
 # Internal helper: one peak's local-window Gaussian OR bi-Gaussian
 # (EMG-like: symmetric on the left, tail-stretched on the right along RT).
 # Returns the window's row / column indices and the values to add there.
-# CV direction stays symmetric — GC peak asymmetry is a time-domain
+# CV direction stays symmetric -- GC peak asymmetry is a time-domain
 # phenomenon.
 #
 # Bi-Gaussian model: sigma on the left of mu_rt equals sig_rt; sigma on the
@@ -59,7 +59,7 @@ draw_peak_shape <- function(peak_shape, emg_tau_range, emg_mix_prob) {
     tau <- stats::runif(1, emg_tau_range[1], emg_tau_range[2])
     return(list(shape = "emg", tau = tau))
   }
-  # "mix" — Bernoulli(emg_mix_prob) picks EMG, else Gaussian
+  # "mix" -- Bernoulli(emg_mix_prob) picks EMG, else Gaussian
   if (stats::runif(1) < emg_mix_prob) {
     tau <- stats::runif(1, emg_tau_range[1], emg_tau_range[2])
     list(shape = "emg", tau = tau)
@@ -86,11 +86,14 @@ draw_peak_shape <- function(peak_shape, emg_tau_range, emg_mix_prob) {
 #'
 #' @param catalog A `peak_catalog` object from [build_peak_catalog()].
 #' @param H,W Output image dimensions in pixels.
-#' @param add_noise Whether to add folded-Normal background noise.
+#' @param add_noise Whether to add background noise (see `noise_scale`).
 #' @param size_jitter Per-peak log-Normal size scale factor SD.
 #' @param location_jitter_rt,location_jitter_cv Per-peak location
 #'   jitter SD (pixels).
-#' @param noise_scale Multiplier on `catalog$noise$sd`. Default `1.0`.
+#' @param noise_scale Multiplier on the background noise values. With the zero-inflated
+#'   noise model (catalogs built with classydms >= 0.1.0) it scales the
+#'   non-zero values, not the share of pixels that are non-zero; with
+#'   legacy noise (`noise$mean` / `noise$sd` only) it scales the SD. Default `1.0`.
 #' @param prevalence_override Optional named numeric vector mapping
 #'   `compound_id` (as character) to a replacement prevalence. Not
 #'   present compounds use the catalog's own prevalence.
@@ -104,6 +107,7 @@ draw_peak_shape <- function(peak_shape, emg_tau_range, emg_mix_prob) {
 #'   `add_noise = FALSE`), and `fired` (logical vector of length
 #'   `nrow(catalog$compounds)` indicating which compounds actually
 #'   appeared in this sample).
+#' @inheritParams pretrain_denoising_online
 #' @export
 generate_one_synthetic_from_catalog <- function(catalog, H, W,
                                                  add_noise = TRUE,
@@ -172,7 +176,7 @@ generate_one_synthetic_from_catalog <- function(catalog, H, W,
 
     # Bootstrap morphology triple from this compound's observations.
     # Skip the compound (don't count as fired) if we can't find a valid
-    # finite triple in a bounded number of tries — the alternative is a
+    # finite triple in a bounded number of tries -- the alternative is a
     # NaN pixel that will crash normalization downstream.
     obs_intensity <- compounds$intensity_obs[[i]]
     n_obs <- length(obs_intensity)
@@ -241,21 +245,14 @@ generate_one_synthetic_from_catalog <- function(catalog, H, W,
     tau   = placements_tau
   )
 
-  if (!add_noise || is.null(catalog$noise) ||
-      !is.finite(catalog$noise$mean) || !is.finite(catalog$noise$sd)) {
+  noise <- if (add_noise) .draw_noise(catalog$noise, H, W, noise_scale)
+  if (is.null(noise)) {
     stopifnot(
       "generate_one_synthetic_from_catalog produced non-finite clean pixels" =
         all(is.finite(clean)))
     return(list(clean = clean, noisy = clean, fired = fired,
                 placements = placements))
   }
-  noise_sd   <- max(1e-8, catalog$noise$sd * noise_scale)
-  noise_mean <- catalog$noise$mean
-  # rnorm silently returns NaN if mean or sd is non-finite; guard here.
-  if (!is.finite(noise_mean)) noise_mean <- 0
-  if (!is.finite(noise_sd))   noise_sd   <- 1e-8
-  noise <- matrix(abs(stats::rnorm(H * W, mean = noise_mean, sd = noise_sd)),
-                   nrow = H, ncol = W)
   noisy <- clean + noise
   stopifnot(
     "generate_one_synthetic_from_catalog produced non-finite pixels" =
@@ -271,7 +268,7 @@ generate_one_synthetic_from_catalog <- function(catalog, H, W,
 #' quantile. Analogous to [holdout_biomarkers()] for the peak_params
 #' flow.
 #'
-#' Unlike the peak_params version, no "protect radius" is needed —
+#' Unlike the peak_params version, no "protect radius" is needed --
 #' catalog compounds already sit at discrete positions with no
 #' overlap between them, so background compounds (all the non-selected
 #' entries) can't land in biomarker regions.
@@ -287,7 +284,7 @@ generate_one_synthetic_from_catalog <- function(catalog, H, W,
 #'   [holdout_biomarkers()].
 #' @param seed Optional RNG seed.
 #'
-#' @return Integer vector of length `n_biomarkers` — the selected
+#' @return Integer vector of length `n_biomarkers` -- the selected
 #'   compound_ids.
 #' @export
 pick_catalog_biomarkers <- function(catalog, n_biomarkers,
@@ -304,7 +301,7 @@ pick_catalog_biomarkers <- function(catalog, n_biomarkers,
   if (!is.null(min_intensity_quantile)) {
     # Length-safe + NA-safe median. A compound with an empty intensity_obs
     # (older catalogs pre-fix, or catalogs loaded from disk) would give
-    # median() a numeric(0) and yield NaN — filter these out of the
+    # median() a numeric(0) and yield NaN -- filter these out of the
     # eligibility set rather than letting them poison quantile().
     median_intensity <- vapply(df$intensity_obs, function(x) {
       x <- x[is.finite(x) & x > 0]
@@ -392,14 +389,17 @@ build_biomarker_spec_catalog <- function(compound_ids,
 #' @param size_jitter,location_jitter_rt,location_jitter_cv Per-peak
 #'   jitter parameters, forwarded to the underlying generator.
 #' @param add_noise Whether to add background noise.
-#' @param noise_scale Multiplier on catalog noise SD.
+#' @param noise_scale Multiplier on the background noise values. With the zero-inflated
+#'   noise model (catalogs built with classydms >= 0.1.0) it scales the
+#'   non-zero values, not the share of pixels that are non-zero; with
+#'   legacy noise (`noise$mean` / `noise$sd` only) it scales the SD.
 #' @param cofire Optional list of dependency groups modelling co-firing
 #'   structure between compounds. Each element is a list with EITHER
 #'   `anchor` (a single `compound_id`), `dependents` (integer vector of
 #'   `compound_id`s), and `p_dependent_given_anchor` (scalar in `[0,1]`
-#'   — probability each dependent fires when the anchor does), OR
+#'   -- probability each dependent fires when the anchor does), OR
 #'   `members` (integer vector of `compound_id`s) and `p_joint` (scalar
-#'   in `[0,1]` — probability the whole clique fires together). Applied
+#'   in `[0,1]` -- probability the whole clique fires together). Applied
 #'   as post-processing on top of the independent Bernoulli firing:
 #'   - Dependency group: if anchor did not fire, every dependent that
 #'     independently fired is REMOVED (its Gaussian subtracted). If the
@@ -414,7 +414,7 @@ build_biomarker_spec_catalog <- function(compound_ids,
 #'   peaks NOT present in the catalog. Fields:
 #'   - `n_cases`, `n_controls`: integer peaks to inject per case /
 #'     control sample.
-#'   - `rt_range`, `cv_range`: length-2 numerics in [0,1] giving the
+#'   - `rt_range`, `cv_range`: length-2 numerics in `[0, 1]` giving the
 #'     placement region as fractions of the padded `H x W` canvas
 #'     (position = fraction * H). On a centre-padded canvas the data
 #'     block occupies only part of this range; see
@@ -439,6 +439,7 @@ build_biomarker_spec_catalog <- function(compound_ids,
 #'   `n_samples` recording injected positions, or `NULL`).
 #'   `samples` matches [load_dms_directory()]'s shape so downstream
 #'   pipeline steps work unchanged.
+#' @inheritParams pretrain_denoising_online
 #' @export
 simulate_case_control_from_catalog <- function(catalog,
                                                  biomarkers,
@@ -613,7 +614,7 @@ simulate_case_control_from_catalog <- function(catalog,
         idxs <- placements_by_cid[[as.character(cid)]]
         if (is.null(idxs)) return()
         for (p in idxs) {
-          # Read shape/tau from placements — was recorded at render
+          # Read shape/tau from placements -- was recorded at render
           # time so the subtracted Gaussian matches the added one
           # exactly (Gaussian or bi-Gaussian both undone cleanly).
           shp <- if ("shape" %in% names(placements)) placements$shape[p]
@@ -722,18 +723,8 @@ simulate_case_control_from_catalog <- function(catalog,
 
     # Re-apply noise last (subtract old noise, add fresh) so injections
     # don't leave stale noise unrelated to the modified peaks.
-    if (add_noise && !is.null(catalog$noise) &&
-        is.finite(catalog$noise$mean) && is.finite(catalog$noise$sd)) {
-      noise_sd   <- max(1e-8, catalog$noise$sd * noise_scale)
-      noise_mean <- catalog$noise$mean
-      if (!is.finite(noise_sd))   noise_sd   <- 1e-8
-      if (!is.finite(noise_mean)) noise_mean <- 0
-      noise <- matrix(abs(stats::rnorm(H * W,
-                                        mean = noise_mean,
-                                        sd = noise_sd)),
-                       nrow = H, ncol = W)
-      Z <- Z + noise
-    }
+    noise <- if (add_noise) .draw_noise(catalog$noise, H, W, noise_scale)
+    if (!is.null(noise)) Z <- Z + noise
     stopifnot(
       "simulate_case_control_from_catalog produced non-finite pixels" =
         all(is.finite(Z)))
@@ -794,7 +785,7 @@ build_contamination_tile_bank <- function(sigma_rt_pool, sigma_cv_pool,
 # H=1400, W=90, n=1000 (from ~0.6 s to ~10 ms per sample). Fine sigma
 # variability is lost (peaks are drawn from n_bins^2 = 25 discrete
 # shapes rather than a continuous distribution), which is acceptable
-# for contamination — its role is nuisance clutter for the encoder to
+# for contamination -- its role is nuisance clutter for the encoder to
 # strip, not distinctive compound morphology.
 inject_off_catalog <- function(Z, ocp, H, W, n,
                                  size_jitter,
@@ -833,7 +824,7 @@ inject_off_catalog <- function(Z, ocp, H, W, n,
     sig_rt <- sample(ocp$sigma_rt_pool, size = 1L)
     sig_cv <- sample(ocp$sigma_cv_pool, size = 1L)
     # Bin the drawn sigmas to nearest tile-bank bin. Tile-stamping
-    # loses per-peak size_jitter here — the tile bank's 5 sigma bins
+    # loses per-peak size_jitter here -- the tile bank's 5 sigma bins
     # already give the encoder plenty of shape variety without needing
     # continuous jitter for background clutter.
     i_rt <- which.min(abs(bank$sig_rt_bins - sig_rt))
@@ -923,7 +914,7 @@ catalog_biomarkers_sanity_max <- function(catalog,
 #' overrides, providing the classifier signal.
 #'
 #' Non-biomarker, non-anchor compounds keep their catalog empirical
-#' prevalence (heterogeneous — some rare, some moderately common).
+#' prevalence (heterogeneous -- some rare, some moderately common).
 #'
 #' Biomarkers are picked from BELOW the anchor threshold so the signal
 #' stands out against the invariant backdrop. Filtering to top
@@ -939,7 +930,7 @@ catalog_biomarkers_sanity_max <- function(catalog,
 #'   compounds present across all sources.
 #' @param biomarker_min_prevalence Minimum catalog prevalence for a
 #'   non-anchor compound to be eligible as a biomarker. Default `0.05`
-#'   — screens out ultra-rare compounds that may be jitter artifacts.
+#'   -- screens out ultra-rare compounds that may be jitter artifacts.
 #' @param min_intensity_quantile Intensity quantile threshold applied
 #'   to the compound's median observed intensity. Default `0.95`.
 #' @param case_prevalence,control_prevalence Bernoulli firing
@@ -1036,7 +1027,7 @@ catalog_biomarkers_universal_backdrop <- function(
 #'    highly-prevalent compounds you want the encoder to treat as the
 #'    baseline landscape.
 #' 2. **Variable catalog compounds** (optional). Per-sample random
-#'    subset of the catalog's less-prevalent compounds — filtered by
+#'    subset of the catalog's less-prevalent compounds -- filtered by
 #'    `variable_config$prevalence_range` and (optionally) excluding the
 #'    anchor pool. Simulates diet-related, host-genetics-related, and
 #'    other per-person volatiles. Intensity scaled by a per-peak factor
@@ -1082,7 +1073,7 @@ catalog_biomarkers_universal_backdrop <- function(
 #'   - `intensity_scale`: length-2 numeric giving amplitude multiplier
 #'     bounds. Default `c(0.3, 1.0)` (variable compounds slightly
 #'     dimmer than anchors on average).
-#'   - `exclude_anchors`: `TRUE` (default) — remove every compound in
+#'   - `exclude_anchors`: `TRUE` (default) -- remove every compound in
 #'     `anchor_ids` from the variable pool so anchors don't get drawn
 #'     twice. This uses the full `anchor_ids`, including anchors that
 #'     `anchor_draw = "prevalence"` or `anchor_dropout` silenced this
@@ -1110,12 +1101,15 @@ catalog_biomarkers_universal_backdrop <- function(
 #'   CV columns reachable on a 1504 x 96 grid). For realistic clutter
 #'   consider `intensity_range` near `c(0.005, 0.05)` and smaller boxes
 #'   (e.g. `exclusion_eps_rt = 0.002`, `exclusion_eps_cv = 0.01`).
-#' @param add_noise Whether to add folded-Normal background noise on
-#'   top of the three layers.
+#' @param add_noise Whether to add background noise on top of the
+#'   three layers.
 #' @param size_jitter,location_jitter_rt,location_jitter_cv Per-peak
 #'   jitter parameters (same convention as
 #'   [generate_one_synthetic_from_catalog()]).
-#' @param noise_scale Multiplier on catalog noise SD.
+#' @param noise_scale Multiplier on the background noise values. With the zero-inflated
+#'   noise model (catalogs built with classydms >= 0.1.0) it scales the
+#'   non-zero values, not the share of pixels that are non-zero; with
+#'   legacy noise (`noise$mean` / `noise$sd` only) it scales the SD.
 #' @param anchor_dropout Per-sample Bernoulli probability of dropping
 #'   each anchor before rendering. `0` (default) fires all anchors.
 #' @param anchor_draw How anchors fire. `"all"` (default) fires every
@@ -1134,9 +1128,10 @@ catalog_biomarkers_universal_backdrop <- function(
 #' @return List with `clean` (H x W), `noisy` (H x W), and per-layer
 #'   composition metadata (`anchor_ids`: the anchors that fired this
 #'   sample, after any `anchor_draw` / `anchor_dropout` thinning;
-#'   `variable_ids`, `contamination_positions`, and `rendered_ids` — the compound_ids
+#'   `variable_ids`, `contamination_positions`, and `rendered_ids` -- the compound_ids
 #'   actually drawn in the anchors / variable layers, used as
 #'   ground-truth presence labels).
+#' @inheritParams pretrain_denoising_online
 #' @export
 generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
                                              variable_config = NULL,
@@ -1157,7 +1152,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
   anchor_draw <- match.arg(anchor_draw)
   if (!is.null(variable_source_peak_params) && !is.null(variable_config)) {
     stop("variable_source_peak_params and variable_config are ",
-         "mutually exclusive — pass one or the other, not both.")
+         "mutually exclusive -- pass one or the other, not both.")
   }
   stopifnot(inherits(catalog, "peak_catalog"))
   cmp <- catalog$compounds
@@ -1195,7 +1190,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
     anchor_ids <- anchor_ids[keep_mask]
   }
   # Per-sample anchor-jitter scalar multiplier drawn from a range.
-  # Whole-sample scalar (not per-anchor) for now — per-anchor is a
+  # Whole-sample scalar (not per-anchor) for now -- per-anchor is a
   # deferred refactor (see enhancement backlog).
   eff_jitter_rt <- location_jitter_rt
   eff_jitter_cv <- location_jitter_cv
@@ -1209,7 +1204,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
     eff_jitter_cv <- location_jitter_cv * jm
   }
 
-  # Layer 2 selection — draw variable compound IDs
+  # Layer 2 selection -- draw variable compound IDs
   variable_ids <- integer(0)
   variable_int_mult <- setNames(numeric(0), character(0))
   if (!is.null(variable_config)) {
@@ -1252,7 +1247,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
 
   # Render anchors and variable as SEPARATE layers so callers can
   # compose them independently (see clean_layers / noise_layers in
-  # pretrain_denoising_online — needed for a proper denoising loss).
+  # pretrain_denoising_online -- needed for a proper denoising loss).
   rendered_ids <- list()
   render_layer <- function(ids, int_mult, layer_name) {
     if (length(ids) == 0L) return(matrix(0, nrow = H, ncol = W))
@@ -1284,7 +1279,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
   # render_layer; override with variable_source_peak_params to draw
   # from real observed peaks (bootstraps morphology from raw _obs
   # triples in the peak_params bundle). Bypasses the
-  # catalog-compound-id path entirely — count and morphology are
+  # catalog-compound-id path entirely -- count and morphology are
   # driven by peak_params$n_peaks$mean/sd and the raw triples.
   Z_variable <- if (!is.null(variable_source_peak_params)) {
     res <- generate_one_synthetic(variable_source_peak_params, H, W,
@@ -1304,7 +1299,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
 
   Z <- Z_anchors + Z_variable
 
-  # Layer 3 — contamination injection. Rendered onto a zero canvas so we
+  # Layer 3 -- contamination injection. Rendered onto a zero canvas so we
   # can return it as an independent layer, then added to Z for the
   # combined image the current caller expects.
   Z_contamination <- matrix(0, nrow = H, ncol = W)
@@ -1345,7 +1340,7 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
       )
       if (length(ocp$sigma_rt_pool) == 0L ||
           length(ocp$sigma_cv_pool) == 0L) {
-        # No usable sigma observations — skip contamination for this
+        # No usable sigma observations -- skip contamination for this
         # sample rather than blowing up the training loop.
         n_con <- 0L
       }
@@ -1362,16 +1357,9 @@ generate_noisy_pretrain_sample <- function(catalog, H, W, anchor_ids,
 
   Z_sensor_noise <- matrix(0, nrow = H, ncol = W)
   noisy <- Z
-  if (add_noise && !is.null(catalog$noise) &&
-      is.finite(catalog$noise$mean) && is.finite(catalog$noise$sd)) {
-    noise_sd   <- max(1e-8, catalog$noise$sd * noise_scale)
-    noise_mean <- catalog$noise$mean
-    if (!is.finite(noise_sd))   noise_sd   <- 1e-8
-    if (!is.finite(noise_mean)) noise_mean <- 0
-    Z_sensor_noise <- matrix(abs(stats::rnorm(H * W,
-                                                mean = noise_mean,
-                                                sd = noise_sd)),
-                              nrow = H, ncol = W)
+  noise <- if (add_noise) .draw_noise(catalog$noise, H, W, noise_scale)
+  if (!is.null(noise)) {
+    Z_sensor_noise <- noise
     noisy <- Z + Z_sensor_noise
   }
   stopifnot(

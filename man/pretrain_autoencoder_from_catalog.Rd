@@ -49,7 +49,7 @@ original \code{peak_params} object.
 }
 \details{
 \strong{For real pretraining runs prefer
-\code{\link[=pretrain_denoising_online]{pretrain_denoising_online()}} with \code{catalog = your_catalog}} — that
+\code{\link[=pretrain_denoising_online]{pretrain_denoising_online()}} with \code{catalog = your_catalog}} -- that
 generates fresh batches per training step, so the model can see
 effectively unlimited unique synthetic samples with constant memory.
 This pre-alloc version holds the full \code{n_synthetic} × H × W tensor

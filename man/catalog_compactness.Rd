@@ -25,12 +25,12 @@ individual compounds via \code{attr(x, "per_compound")}.
 }
 \description{
 Reports statistics that reveal whether the clustering radius is
-set correctly. The key statistic is \code{median_obs_per_sample} — the
+set correctly. The key statistic is \code{median_obs_per_sample} -- the
 typical number of pool peaks each compound catches per sample. A
 well-clustered catalog has this near 1.0 (each real compound
 contributes one peak per sample on average). Values noticeably
 above 1.0 mean the clusters are wide enough to catch multiple
-distinct peaks from the same sample, indicating over-merging — a
+distinct peaks from the same sample, indicating over-merging -- a
 looser eps than the true compound-position separation.
 }
 \details{

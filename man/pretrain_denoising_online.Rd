@@ -93,7 +93,7 @@ pretrain_denoising_online(
 target BEFORE normalization. Matches the dust thresholding
 applied to real data via \code{\link[=baseline_basement]{baseline_basement()}} so synthetic and
 real samples have the same sparsity profile entering the encoder.
-\strong{Default \code{0.01}} — was \code{0} previously, which produced dense
+\strong{Default \code{0.01}} -- was \code{0} previously, which produced dense
 synthetic Z matrices that mismatched real (baseline_basement'ed)
 validation samples and pushed the encoder toward feature collapse.
 Set to \code{0} to disable. If your real preprocessing uses a
@@ -126,18 +126,25 @@ peaks are drawn with correspondingly higher intensity (matching
 the physical coupling in real GC-DMS). \code{"marginal"} reverts to
 independent log-normal draws.}
 
-\item{noise_scale}{Passed to \code{\link[=generate_one_synthetic]{generate_one_synthetic()}}. Multiplier
-on the noise SD used at synthesis time. \code{1.0} (default) uses
+\item{noise_scale}{Passed to the generators. Multiplier on the
+background noise values at synthesis time (the non-zero values of
+the zero-inflated noise model, not how many pixels are non-zero;
+the SD for legacy catalogs). \code{1.0} (default) uses
 real-cohort noise levels; larger values increase the corruption
 the denoising autoencoder must learn to remove, which typically
 improves encoder feature quality up to some optimum
 (Vincent et al. 2008). Sweep \code{c(1, 3, 5, 10)} and pick the
 largest value that doesn't degrade real-validation MSE. Accepts
 a \strong{length-2 vector} \code{c(min, max)} to draw a fresh noise scale
-per sample uniformly from that range — teaches the encoder to
+per sample uniformly from that range -- teaches the encoder to
 handle varying real-instrument noise levels rather than assuming
 a fixed floor. Recommended range for the "wild" recipe:
 \code{c(1.0, 3.0)}.}
+
+\item{catalog}{Optional \code{peak_catalog} (\code{\link[=build_peak_catalog]{build_peak_catalog()}} /
+\code{\link[=build_universal_catalog]{build_universal_catalog()}}); pass it or \code{peak_params}. Synthetic
+images are generated from it; it is required for the three-layer
+path (\code{anchor_ids}, \code{variable_config}, \code{contamination_config}).}
 
 \item{anchor_ids}{Optional integer vector of catalog \code{compound_id}s.
 When provided (along with \code{catalog}), synthetic samples are
@@ -181,32 +188,32 @@ Recommended recipe for skin GC-DMS pretraining:
 \code{contamination_config} (say 30–100 peaks, intensity 0.3–1.0) and
 \code{noise_scale} bumped ~2×. This teaches the encoder to strip
 apparatus contamination and unfamiliar peaks while preserving
-the catalog compound structure — the actual denoising objective
+the catalog compound structure -- the actual denoising objective
 the training loss is measuring. Layers can't appear in both
 vectors; naming a layer whose config is \code{NULL} produces a warning.}
 
 \item{contamination_schedule}{Optional named list of regime weights
 giving stochastic per-sample variation in contamination level.
 Currently uses fixed scale multipliers: \verb{clean = 0x},
-\verb{light = 0.3x}, \verb{heavy = 1x} — where the multiplier scales BOTH
+\verb{light = 0.3x}, \verb{heavy = 1x} -- where the multiplier scales BOTH
 \code{contamination_config$n_per_sample} and \code{intensity_range}. Weights
 normalize automatically. Example:
 \code{contamination_schedule = list(clean = 0.3, light = 0.4, heavy = 0.3)}
 makes 30\% of samples clean, 40\% lightly contaminated, 30\% heavily
 contaminated. Prevents the encoder from overfitting to
-"always messy" — real skin GC-DMS ranges from clean to messy per
+"always messy" -- real skin GC-DMS ranges from clean to messy per
 subject, and the encoder should generalize to both extremes.
 Requires \code{contamination_config} (the config to scale) and
 \code{anchor_ids} (the three-layer path). \code{NULL} (default) disables
-scheduling — every sample uses the full \code{contamination_config}.}
+scheduling -- every sample uses the full \code{contamination_config}.}
 
 \item{mask_config}{Optional list enabling MAE-style masking
 augmentation. When provided, zeros out random rectangles from
 the NOISY input only (target unchanged), forcing the encoder to
 reconstruct the masked regions from surrounding context. Fields:
-\code{n_rects = c(min, max)} (default \code{c(3L, 5L)}) — how many
+\code{n_rects = c(min, max)} (default \code{c(3L, 5L)}) -- how many
 rectangles per sample, drawn uniformly; \code{size_frac = c(min, max)}
-(default \code{c(0.05, 0.15)}) — each rectangle's area as a fraction
+(default \code{c(0.05, 0.15)}) -- each rectangle's area as a fraction
 of image size, drawn uniformly per rectangle. Aspect ratio is
 randomized per rectangle in \verb{[0.5, 2.0]}. \code{NULL} (default)
 disables masking. Regularizes against synthetic-pixel-pattern
@@ -250,21 +257,21 @@ way. Also gates whether stripe patterns are grouped, when
 
 \item{baseline_drift_config}{Optional list controlling smooth
 low-frequency baseline drift added to the NOISY input only
-(clean target untouched — this is corruption the encoder must
+(clean target untouched -- this is corruption the encoder must
 strip, teaching it to ignore residual baseline that AsLS didn't
 fully remove). Fields:
 \itemize{
-\item \code{prob} (default \code{0.3}) — Bernoulli fraction of samples that
+\item \code{prob} (default \code{0.3}) -- Bernoulli fraction of samples that
 get baseline drift.
-\item \code{direction} (\code{"rt"}, \code{"cv"}, or \code{"both"}, default \code{"rt"}) —
+\item \code{direction} (\code{"rt"}, \code{"cv"}, or \code{"both"}, default \code{"rt"}) --
 axis of variation. \code{"both"} adds an outer sum of two 1D drifts.
-May be a subset e.g. \code{c("rt", "cv")} — one sampled per sample.
+May be a subset e.g. \code{c("rt", "cv")} -- one sampled per sample.
 \item \code{shape} (\code{"polynomial"} or \code{"sinusoid"}, default
-\code{"polynomial"}) — smooth 1D function family.
-\item \code{order} (default \code{c(2L, 4L)}) — polynomial-order range; per
+\code{"polynomial"}) -- smooth 1D function family.
+\item \code{order} (default \code{c(2L, 4L)}) -- polynomial-order range; per
 sample an integer is drawn from this range (ignored for
 sinusoid).
-\item \code{amplitude} (default \code{c(0.02, 0.10)}) — peak-to-peak amplitude
+\item \code{amplitude} (default \code{c(0.02, 0.10)}) -- peak-to-peak amplitude
 range as a fraction of image intensity units; drawn per sample.
 }}
 
@@ -294,27 +301,27 @@ for the downstream elastic-net classifier). Default
 \code{c(16L, 32L, 64L, 128L, 128L)} for 128-dim latent;
 \code{c(16L, 32L, 64L, 128L, 256L)} for 256-dim latent (adds a 1x1
 projection on top). Same 32x/4x RT/CV spatial downsample
-regardless — only channel counts differ. Downstream classifier
+regardless -- only channel counts differ. Downstream classifier
 and feature extractor auto-detect the latent dim from the
 trained encoder, so no other args need updating.}
 
 \item{encoder_dropout}{Channel-dropout probability for the encoder
 (see \code{\link[=dms_encoder]{dms_encoder()}}). Applied via \code{nn_dropout2d} between
-residual block groups — whole feature-map channels are zeroed
+residual block groups -- whole feature-map channels are zeroed
 independently with probability \code{encoder_dropout}. Standard
 regularization to reduce overfit to the synthetic distribution
 and improve transferability of encoder features to real data.
 Default \code{0.0} disables dropout (backward-compatible).
 Recommended try-values \code{0.1} and \code{0.2} when real-validation MSE
 plateaus or begins rising past a certain epoch. Decoder is left
-clean — only encoder-side matters for downstream transfer.
+clean -- only encoder-side matters for downstream transfer.
 Dropout is training-only; encoder$eval() disables it for
 feature extraction and inference automatically.}
 
 \item{anchor_dropout}{Per-sample Bernoulli drop probability applied
 to the anchor set before rendering. Each sample, each anchor
 compound is independently dropped with this probability;
-surviving anchors fire as usual. Default \code{0.0} — all anchors
+surviving anchors fire as usual. Default \code{0.0} -- all anchors
 always fire (backward-compatible). Recommended \code{0.1}–\code{0.2} to
 simulate real subject-to-subject compound absence.}
 
@@ -334,7 +341,7 @@ Default \code{NULL} disables (fixed jitter per sample).}
 
 \item{affine_shift_prob}{Bernoulli probability that any given
 sample (or group; see \code{shift_group_size}) gets an affine shift.
-Default \code{1.0} — every sample when \code{affine_shift_rt}/\code{cv} > 0.
+Default \code{1.0} -- every sample when \code{affine_shift_rt}/\code{cv} > 0.
 Set to e.g. \code{0.6} to have 40\% of samples receive NO shift
 (better mimics real acquisition where most runs are well-aligned
 and only some drift).}
@@ -344,15 +351,15 @@ column-correlated stripe noise added to the NOISY input on a
 fraction of samples. Simulates thermal / electrical acquisition
 artifacts. Fields:
 \itemize{
-\item \code{prob} (default \code{0.2}) — Bernoulli fraction of samples that
+\item \code{prob} (default \code{0.2}) -- Bernoulli fraction of samples that
 get stripe noise this batch.
-\item \code{direction} (\code{"rt"} or \code{"cv"}, default \code{"rt"}) — direction
+\item \code{direction} (\code{"rt"} or \code{"cv"}, default \code{"rt"}) -- direction
 along which the noise is 1-D correlated. \code{"rt"} gives
 horizontal bands (one noise value per row, tiled across
 cols); \code{"cv"} gives vertical bands.
-\item \code{intensity} (default \code{c(0.05, 0.15)}) — length-2 SD range
+\item \code{intensity} (default \code{c(0.05, 0.15)}) -- length-2 SD range
 for the 1-D noise. Drawn uniformly per sample.
-\item \code{grouped} (default \code{FALSE}) — when \code{TRUE}, the stripe amplitude
+\item \code{grouped} (default \code{FALSE}) -- when \code{TRUE}, the stripe amplitude
 AND pattern are drawn once per shift group (see
 \code{shift_group_size}) and shared across all samples in that
 group, so a whole "acquisition session" gets the same stripe.
@@ -364,10 +371,10 @@ RT warp applied identically to clean and noisy. Simulates
 column-condition drift where later peaks shift more than early
 peaks. Fields:
 \itemize{
-\item \code{strength} (default \code{0.02}) — fractional shift at the LAST
+\item \code{strength} (default \code{0.02}) -- fractional shift at the LAST
 row (\code{s * H} pixels). Linear ramp from 0 at row 1. Sign is
 randomized per sample. \verb{|strength|} must be \verb{< 0.5}.
-\item \code{prob} (default \code{1.0}) — Bernoulli fraction of samples that
+\item \code{prob} (default \code{1.0}) -- Bernoulli fraction of samples that
 get warped.
 Nearest-neighbor row indexing (O(H) per sample).
 }}
@@ -377,7 +384,7 @@ Nearest-neighbor row indexing (O(H) per sample).
 layer via \code{\link[=generate_one_synthetic]{generate_one_synthetic()}} instead of the default
 catalog-clustered path. When provided, each sample's variable
 layer is generated by bootstrapping real observed peaks from
-this bundle — real per-peak morphology, empirical location
+this bundle -- real per-peak morphology, empirical location
 distribution, coupled \verb{(sigma_rt, sigma_cv, intensity)} triples.
 Peak count is driven by
 \code{variable_source_peak_params$n_peaks$mean/sd} (each sample draws
@@ -390,14 +397,14 @@ controlled by \code{variable_config}.}
 \item{peak_shape}{One of \code{"gaussian"} (default), \code{"emg"}, or
 \code{"mix"}. Selects the per-peak shape family:
 \itemize{
-\item \code{"gaussian"} — symmetric Gaussian on both axes. Preserves
+\item \code{"gaussian"} -- symmetric Gaussian on both axes. Preserves
 previous behavior exactly.
-\item \code{"emg"} — bi-Gaussian along RT (symmetric on the left of the
+\item \code{"emg"} -- bi-Gaussian along RT (symmetric on the left of the
 peak center, tail-stretched on the right). CV stays symmetric.
 Approximates the asymmetric shape of real GC peaks (sharp
 leading edge, gentle trailing edge). Tau (right-side widening
 factor) drawn per peak from \code{emg_tau_range}.
-\item \code{"mix"} — per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
+\item \code{"mix"} -- per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
 otherwise Gaussian. Gives a natural mix of symmetric and
 asymmetric peaks per sample. Recommended when transitioning
 from pure-Gaussian to EMG since real cohorts have both.
@@ -488,7 +495,7 @@ after a crash. All training-affecting args (\code{H}, \code{W},
 \code{clean_layers}, \code{noise_layers}, \code{mask_config}, \code{affine_shift_rt/cv},
 \code{shift_group_size}, \code{baseline_drift_config})
 should match the original run. Values that differ trigger a
-warning on load listing the mismatches — training continues with
+warning on load listing the mismatches -- training continues with
 the CURRENT-call values, but the model was trained so far under
 the manifest values. To resume identically, read the manifest and
 copy its \code{hyperparams} list:
@@ -509,7 +516,7 @@ Two housekeeping notes on the replay pattern:
 drop it before splicing (the original \code{noise_scale} still lives
 in the same hp list, so scalar/range detection re-runs cleanly).
 \item \code{epochs} and \code{save_path} are the two things you typically override
-at resume time — the former to extend training past the original
+at resume time -- the former to extend training past the original
 target, the latter to overwrite the same encoder file.
 }}
 

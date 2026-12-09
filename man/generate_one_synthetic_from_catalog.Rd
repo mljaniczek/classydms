@@ -26,14 +26,17 @@ generate_one_synthetic_from_catalog(
 
 \item{H, W}{Output image dimensions in pixels.}
 
-\item{add_noise}{Whether to add folded-Normal background noise.}
+\item{add_noise}{Whether to add background noise (see \code{noise_scale}).}
 
 \item{size_jitter}{Per-peak log-Normal size scale factor SD.}
 
 \item{location_jitter_rt, location_jitter_cv}{Per-peak location
 jitter SD (pixels).}
 
-\item{noise_scale}{Multiplier on \code{catalog$noise$sd}. Default \code{1.0}.}
+\item{noise_scale}{Multiplier on the background noise values. With the zero-inflated
+noise model (catalogs built with classydms >= 0.1.0) it scales the
+non-zero values, not the share of pixels that are non-zero; with
+legacy noise (\code{noise$mean} / \code{noise$sd} only) it scales the SD. Default \code{1.0}.}
 
 \item{prevalence_override}{Optional named numeric vector mapping
 \code{compound_id} (as character) to a replacement prevalence. Not
@@ -45,6 +48,30 @@ when the compound fires. Defaults to \code{1.0} for unlisted compounds.}
 
 \item{compound_ids}{Optional integer vector of compound_ids to
 include; \code{NULL} (default) uses every catalog compound.}
+
+\item{peak_shape}{One of \code{"gaussian"} (default), \code{"emg"}, or
+\code{"mix"}. Selects the per-peak shape family:
+\itemize{
+\item \code{"gaussian"} -- symmetric Gaussian on both axes. Preserves
+previous behavior exactly.
+\item \code{"emg"} -- bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from \code{emg_tau_range}.
+\item \code{"mix"} -- per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.
+}}
+
+\item{emg_tau_range}{Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+\code{c(0.2, 0.8)} corresponds to right side 20-80\% wider than left.
+Drawn per peak uniformly.}
+
+\item{emg_mix_prob}{Probability of EMG shape per peak in \code{"mix"}
+mode. Default \code{0.3}.}
 }
 \value{
 List with \code{clean} (H x W), \code{noisy} (H x W, \verb{= clean} when

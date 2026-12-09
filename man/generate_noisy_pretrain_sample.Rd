@@ -62,7 +62,7 @@ prevalence range eligible for the variable pool. Default
 \item \code{intensity_scale}: length-2 numeric giving amplitude multiplier
 bounds. Default \code{c(0.3, 1.0)} (variable compounds slightly
 dimmer than anchors on average).
-\item \code{exclude_anchors}: \code{TRUE} (default) — remove every compound in
+\item \code{exclude_anchors}: \code{TRUE} (default) -- remove every compound in
 \code{anchor_ids} from the variable pool so anchors don't get drawn
 twice. This uses the full \code{anchor_ids}, including anchors that
 \code{anchor_draw = "prevalence"} or \code{anchor_dropout} silenced this
@@ -93,14 +93,17 @@ CV columns reachable on a 1504 x 96 grid). For realistic clutter
 consider \code{intensity_range} near \code{c(0.005, 0.05)} and smaller boxes
 (e.g. \code{exclusion_eps_rt = 0.002}, \code{exclusion_eps_cv = 0.01}).}
 
-\item{add_noise}{Whether to add folded-Normal background noise on
-top of the three layers.}
+\item{add_noise}{Whether to add background noise on top of the
+three layers.}
 
 \item{size_jitter, location_jitter_rt, location_jitter_cv}{Per-peak
 jitter parameters (same convention as
 \code{\link[=generate_one_synthetic_from_catalog]{generate_one_synthetic_from_catalog()}}).}
 
-\item{noise_scale}{Multiplier on catalog noise SD.}
+\item{noise_scale}{Multiplier on the background noise values. With the zero-inflated
+noise model (catalogs built with classydms >= 0.1.0) it scales the
+non-zero values, not the share of pixels that are non-zero; with
+legacy noise (\code{noise$mean} / \code{noise$sd} only) it scales the SD.}
 
 \item{anchor_dropout}{Per-sample Bernoulli probability of dropping
 each anchor before rendering. \code{0} (default) fires all anchors.}
@@ -115,6 +118,30 @@ When provided, the variable layer is rendered via
 locations, joint attributes) instead of the catalog-clustered
 render. Mutually exclusive with \code{variable_config}.}
 
+\item{peak_shape}{One of \code{"gaussian"} (default), \code{"emg"}, or
+\code{"mix"}. Selects the per-peak shape family:
+\itemize{
+\item \code{"gaussian"} -- symmetric Gaussian on both axes. Preserves
+previous behavior exactly.
+\item \code{"emg"} -- bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from \code{emg_tau_range}.
+\item \code{"mix"} -- per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.
+}}
+
+\item{emg_tau_range}{Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+\code{c(0.2, 0.8)} corresponds to right side 20-80\% wider than left.
+Drawn per peak uniformly.}
+
+\item{emg_mix_prob}{Probability of EMG shape per peak in \code{"mix"}
+mode. Default \code{0.3}.}
+
 \item{anchor_draw}{How anchors fire. \code{"all"} (default) fires every
 anchor, minus \code{anchor_dropout}. \code{"prevalence"} fires each anchor
 independently with probability \code{prevalence * (1 - anchor_dropout)},
@@ -125,7 +152,7 @@ as in real samples. Needs a \code{prevalence} column.}
 List with \code{clean} (H x W), \code{noisy} (H x W), and per-layer
 composition metadata (\code{anchor_ids}: the anchors that fired this
 sample, after any \code{anchor_draw} / \code{anchor_dropout} thinning;
-\code{variable_ids}, \code{contamination_positions}, and \code{rendered_ids} — the compound_ids
+\code{variable_ids}, \code{contamination_positions}, and \code{rendered_ids} -- the compound_ids
 actually drawn in the anchors / variable layers, used as
 ground-truth presence labels).
 }
@@ -141,7 +168,7 @@ per-peak location / size jitter. These are the stable ~100
 highly-prevalent compounds you want the encoder to treat as the
 baseline landscape.
 \item \strong{Variable catalog compounds} (optional). Per-sample random
-subset of the catalog's less-prevalent compounds — filtered by
+subset of the catalog's less-prevalent compounds -- filtered by
 \code{variable_config$prevalence_range} and (optionally) excluding the
 anchor pool. Simulates diet-related, host-genetics-related, and
 other per-person volatiles. Intensity scaled by a per-peak factor

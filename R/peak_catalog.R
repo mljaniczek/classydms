@@ -1,6 +1,6 @@
 # classydms: peak catalog construction and diagnostics
-# Groups pool peaks into "compounds" — specific (RT, CV) positions
-# where peaks reliably appear across samples — for realistic synthetic
+# Groups pool peaks into "compounds" -- specific (RT, CV) positions
+# where peaks reliably appear across samples -- for realistic synthetic
 # data generation. See PIPELINE_KNOBS.md and the case-control tutorial
 # for context.
 
@@ -207,7 +207,7 @@ validate_peak_params <- function(peak_params, context = "peak_params") {
 backfill_sample_idx_raw <- function(peak_params, sample_names = NULL) {
   if (is.null(peak_params[["n_peaks"]][["values"]])) {
     stop("backfill_sample_idx_raw: peak_params is missing ",
-         "n_peaks$values — cannot reconstruct sample indices. ",
+         "n_peaks$values -- cannot reconstruct sample indices. ",
          "Rerun estimate_peak_params from Z data.")
   }
   if (is.null(peak_params$rt_loc_raw)) {
@@ -219,7 +219,7 @@ backfill_sample_idx_raw <- function(peak_params, sample_names = NULL) {
   expected_total <- sum(n_peaks_per_sample)
   observed_total <- length(peak_params$rt_loc_raw)
   if (expected_total != observed_total) {
-    stop("backfill_sample_idx_raw: inconsistent peak counts — ",
+    stop("backfill_sample_idx_raw: inconsistent peak counts -- ",
          "sum(n_peaks$values) = ", expected_total,
          " but length(rt_loc_raw) = ", observed_total,
          ". Rerun estimate_peak_params from Z data.")
@@ -245,7 +245,7 @@ backfill_sample_idx_raw <- function(peak_params, sample_names = NULL) {
 #' [backfill_sample_idx_raw()]), returns a new `peak_params` containing
 #' only the peaks and metadata for the specified samples. Useful for
 #' building per-condition catalogs from a single pooled
-#' `estimate_peak_params` run — split a combined disease+control
+#' `estimate_peak_params` run -- split a combined disease+control
 #' `peak_params` into `pp_disease` and `pp_control` without rerunning
 #' the expensive step.
 #'
@@ -299,7 +299,7 @@ subset_peak_params <- function(peak_params, sample_indices) {
   out <- .subset_samples(out, kept)
   out <- .refit_lognormal_summaries(out)
 
-  # noise stays as-is (pooled from original run — usually close enough)
+  # noise stays as-is (pooled from original run -- usually close enough)
 
   validate_peak_params(out, "subset_peak_params")
 }
@@ -317,7 +317,7 @@ subset_peak_params <- function(peak_params, sample_indices) {
 #'   \item{small_clusters}{clusters with >= 2 observations but below
 #'     the sample-support threshold. Might be sporadic contamination,
 #'     small compounds, or peaks from just a few subjects.}
-#'   \item{singletons}{clusters of size 1 — peaks that didn't co-locate
+#'   \item{singletons}{clusters of size 1 -- peaks that didn't co-locate
 #'     with any other pool peak. Often noise, but worth inspecting.}
 #' }
 #'
@@ -349,7 +349,7 @@ subset_peak_params <- function(peak_params, sample_indices) {
 #'
 #' @return An object of class `peak_catalog` with fields:
 #' \describe{
-#'   \item{compounds}{tibble of compound entries — one row per
+#'   \item{compounds}{tibble of compound entries -- one row per
 #'     compound with columns `compound_id, rt_loc, cv_loc,
 #'     location_sd_rt, location_sd_cv, n_observations, n_samples,
 #'     prevalence`, and list-columns `sigma_rt_obs, sigma_cv_obs,
@@ -428,7 +428,7 @@ build_peak_catalog <- function(peak_params,
   }
 
   # Choose coordinate vectors: physical (seconds / volts) or fraction.
-  # Only the clustering itself is affected — the returned catalog stores
+  # Only the clustering itself is affected -- the returned catalog stores
   # BOTH sets so downstream tools can use whichever they want.
   rt <- if (coord_mode == "physical") peak_params$rt_seconds_raw
         else                          peak_params$rt_loc_raw
@@ -578,7 +578,7 @@ build_peak_catalog <- function(peak_params,
 
   # Classify into compounds / small_clusters / singletons.
   # Reject any cluster with a non-finite coordinate OR no usable
-  # per-observation morphology draws (empty intensity_obs list) — the
+  # per-observation morphology draws (empty intensity_obs list) -- the
   # generator can't render these safely.
   n_obs_valid <- vapply(clusters_df$intensity_obs, length, integer(1))
   is_bad_coord <- !is.finite(clusters_df$rt_loc) |
@@ -672,7 +672,7 @@ catalog_summary <- function(catalog,
                count_obs(catalog$small_clusters) +
                count_obs(catalog$singletons)
 
-  # Prevalence sweep — but the below-support clusters have low prevalence
+  # Prevalence sweep -- but the below-support clusters have low prevalence
   # by definition, so this is over compounds only.
   n_at <- vapply(prevalence_thresholds, function(p)
     sum(catalog$compounds$prevalence >= p), integer(1))
@@ -723,12 +723,12 @@ catalog_summary <- function(catalog,
 #' Compactness diagnostic for a peak catalog
 #'
 #' Reports statistics that reveal whether the clustering radius is
-#' set correctly. The key statistic is `median_obs_per_sample` — the
+#' set correctly. The key statistic is `median_obs_per_sample` -- the
 #' typical number of pool peaks each compound catches per sample. A
 #' well-clustered catalog has this near 1.0 (each real compound
 #' contributes one peak per sample on average). Values noticeably
 #' above 1.0 mean the clusters are wide enough to catch multiple
-#' distinct peaks from the same sample, indicating over-merging — a
+#' distinct peaks from the same sample, indicating over-merging -- a
 #' looser eps than the true compound-position separation.
 #'
 #' Also reports the distribution of location-spread within compounds
@@ -840,7 +840,8 @@ merge_peak_params <- function(pp_list) {
     message("merge_peak_params: dropping per-peak field(s) not present in ",
             "every input: ", paste(dropped, collapse = ", "), ".")
   }
-  merged <- list(n_samples = total_n_samples, noise = pp_list[[1]]$noise)
+  merged <- list(n_samples = total_n_samples,
+                 noise = .pool_noise(lapply(pp_list, `[[`, "noise")))
   for (nm in setdiff(common, "sample_idx_raw"))
     merged[[nm]] <- unlist(lapply(pp_list, `[[`, nm), use.names = FALSE)
   # Global sample indices
@@ -906,7 +907,7 @@ merge_peak_params <- function(pp_list) {
 #' @param pp_list Named list of `peak_params` objects.
 #' @param eps_rt,eps_cv Catalog clustering eps (fraction of image).
 #' @param min_support_frac Support threshold. Applies to the combined
-#'   sample set — a compound must span at least this fraction of the
+#'   sample set -- a compound must span at least this fraction of the
 #'   total N samples.
 #' @param min_cluster_size Minimum peaks per cluster.
 #' @param align Optional cross-cohort drift correction. `FALSE` (default)
@@ -923,6 +924,7 @@ merge_peak_params <- function(pp_list) {
 #' @return A `peak_catalog` object with a `per_source_prevalence`
 #'   list-column on `compounds` giving cohort-level prevalence, and
 #'   `source_names` / `source_n_samples` fields in `parameters`.
+#' @inheritParams build_peak_catalog
 #' @export
 build_universal_catalog <- function(pp_list,
                                      eps_rt = 0.01, eps_cv = 0.05,
@@ -997,7 +999,7 @@ build_universal_catalog <- function(pp_list,
 #' Randomly partitions the catalog's compounds into two sets. Useful
 #' for encoder-transfer experiments: pretrain the encoder on
 #' synthetic data generated from sub-catalog A, then simulate
-#' case/control data from sub-catalog B — biomarker compounds and
+#' case/control data from sub-catalog B -- biomarker compounds and
 #' background compounds in B are all guaranteed to have been unseen
 #' during pretraining.
 #'

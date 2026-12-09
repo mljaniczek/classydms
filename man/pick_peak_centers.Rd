@@ -2,9 +2,16 @@
 % Please edit documentation in R/utils.R
 \name{pick_peak_centers}
 \alias{pick_peak_centers}
-\title{Greedily select top-K peak centers with spatial separation}
+\title{Select peak apexes by non-maximum suppression}
 \usage{
-pick_peak_centers(Z, top_k = 30, eps = NULL, min_sep_rt = 8, min_sep_cv = 2)
+pick_peak_centers(
+  Z,
+  top_k = 30,
+  eps = NULL,
+  min_sep_rt = 8,
+  min_sep_cv = 2,
+  method = c("nms", "greedy")
+)
 }
 \arguments{
 \item{Z}{Intensity matrix.}
@@ -14,14 +21,33 @@ pick_peak_centers(Z, top_k = 30, eps = NULL, min_sep_rt = 8, min_sep_cv = 2)
 \item{eps}{Threshold below which pixels are not considered peak candidates.
 If \code{NULL}, uses \code{\link[=robust_eps]{robust_eps()}}.}
 
-\item{min_sep_rt, min_sep_cv}{Minimum pixel separation between peaks.}
+\item{min_sep_rt, min_sep_cv}{Minimum pixel separation between peaks: two
+centers are allowed only if they are at least \code{min_sep_rt} rows \emph{or}
+\code{min_sep_cv} columns apart.}
+
+\item{method}{\code{"nms"} (default) or \code{"greedy"} (legacy), see Details.}
 }
 \value{
-Integer matrix with two columns (\code{r}, \code{c}) giving peak indices.
+Integer matrix with two columns (\code{r}, \code{c}) giving peak indices,
+strongest first.
 }
 \description{
-Returns up to \code{top_k} local-maximum pixels, ranked by intensity, subject
-to a minimum separation constraint to prevent double-counting overlapping
-peaks.
+A pixel is a candidate peak center when it is above \code{eps} and is the
+maximum of the window of pixels closer than \code{min_sep_rt} rows \emph{and}
+\code{min_sep_cv} columns to it (non-maximum suppression). Candidates are
+then accepted greedily by intensity under the same separation rule,
+which only matters for ties (flat-topped peaks), and the strongest
+\code{top_k} are returned. Every returned center is therefore a local
+maximum, and no two are closer than the separation window. An
+isolated non-zero pixel (all 8 neighbours zero, as dust-floored noise
+speckles are) is noise, not a peak, and is never a center.
+}
+\details{
+\code{method = "greedy"} reproduces the pre-0.1.0 behaviour: every pixel
+above \code{eps}, strongest first, is accepted when it is far enough from
+the centers already accepted, whether or not it is a local maximum.
+On broad peaks and ridges that places a "center" every \code{min_sep_rt}
+rows along the peak and on its flanks. Kept only to reproduce old
+peak tables.
 }
 \keyword{internal}

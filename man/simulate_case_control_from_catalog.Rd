@@ -38,15 +38,18 @@ jitter parameters, forwarded to the underlying generator.}
 
 \item{add_noise}{Whether to add background noise.}
 
-\item{noise_scale}{Multiplier on catalog noise SD.}
+\item{noise_scale}{Multiplier on the background noise values. With the zero-inflated
+noise model (catalogs built with classydms >= 0.1.0) it scales the
+non-zero values, not the share of pixels that are non-zero; with
+legacy noise (\code{noise$mean} / \code{noise$sd} only) it scales the SD.}
 
 \item{cofire}{Optional list of dependency groups modelling co-firing
 structure between compounds. Each element is a list with EITHER
 \code{anchor} (a single \code{compound_id}), \code{dependents} (integer vector of
 \code{compound_id}s), and \code{p_dependent_given_anchor} (scalar in \verb{[0,1]}
-— probability each dependent fires when the anchor does), OR
+-- probability each dependent fires when the anchor does), OR
 \code{members} (integer vector of \code{compound_id}s) and \code{p_joint} (scalar
-in \verb{[0,1]} — probability the whole clique fires together). Applied
+in \verb{[0,1]} -- probability the whole clique fires together). Applied
 as post-processing on top of the independent Bernoulli firing:
 \itemize{
 \item Dependency group: if anchor did not fire, every dependent that
@@ -65,7 +68,7 @@ peaks NOT present in the catalog. Fields:
 \itemize{
 \item \code{n_cases}, \code{n_controls}: integer peaks to inject per case /
 control sample.
-\item \code{rt_range}, \code{cv_range}: length-2 numerics in \link{0,1} giving the
+\item \code{rt_range}, \code{cv_range}: length-2 numerics in \verb{[0, 1]} giving the
 placement region as fractions of the padded \verb{H x W} canvas
 (position = fraction * H). On a centre-padded canvas the data
 block occupies only part of this range; see
@@ -81,6 +84,30 @@ encoder / classifier on peaks the pretraining never saw. Peak
 positions are recorded on the returned \code{off_catalog_positions}
 list (one entry per sample).
 }}
+
+\item{peak_shape}{One of \code{"gaussian"} (default), \code{"emg"}, or
+\code{"mix"}. Selects the per-peak shape family:
+\itemize{
+\item \code{"gaussian"} -- symmetric Gaussian on both axes. Preserves
+previous behavior exactly.
+\item \code{"emg"} -- bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from \code{emg_tau_range}.
+\item \code{"mix"} -- per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.
+}}
+
+\item{emg_tau_range}{Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+\code{c(0.2, 0.8)} corresponds to right side 20-80\% wider than left.
+Drawn per peak uniformly.}
+
+\item{emg_mix_prob}{Probability of EMG shape per peak in \code{"mix"}
+mode. Default \code{0.3}.}
 
 \item{seed}{Optional RNG seed.}
 }

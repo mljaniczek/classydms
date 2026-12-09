@@ -51,6 +51,8 @@ classydms/
 │   │                               # dms_denoising_autoencoder
 │   ├── pretrain.R                  # pretrain_autoencoder (batch),
 │   │                               # pretrain_denoising_online (recommended)
+│   ├── noise.R                     # zero-inflated background noise:
+│   │                               # estimate, pool, draw
 │   ├── pretrain_workers.R          # per-sample pair generation and the
 │   │                               # parallel workers (num_workers > 1)
 │   ├── classify.R                  # build_pretrained_classifier,
@@ -123,6 +125,23 @@ raw .xls -> read_dms_file -> load_dms_directory  (returns samples + y)
 - **Label-agnostic**: peak distributions are pooled across all samples
   regardless of class. This is the safeguard against information leakage
   from the synthetic pretraining stage into downstream classification.
+- **Peaks are local maxima** (`pick_peak_centers()`, NMS within
+  `min_sep_rt` x `min_sep_cv`; isolated single pixels are noise). The
+  pre-0.1.0 greedy walk accepted flank pixels, so broad peaks and RT
+  ridges became a "compound" every 8 rows (catalog of 1734 compounds,
+  ~787 peaks per generated image vs ~170 local maxima in a real one).
+- **Widths are interpolated half-height crossings** (`peak_width_at()`,
+  log-space interpolation, search 30 rows / 10 cols), `NA` when there is
+  no crossing (shoulder of a taller peak, ridge wider than the search,
+  image edge). Never substitute a width for `NA`: every consumer filters
+  non-finite sigmas (`build_peak_catalog` `keep_obs`, the generators'
+  valid-index draws).
+- **Noise is zero-inflated** (`R/noise.R`): after AsLS clipping and the
+  dust floor, real background is ~all exact zeros. `noise$p_nonzero` +
+  quantiles of the non-zero values, in floored unnormalized units,
+  pooled across cohorts in `merge_peak_params()`. Don't go back to
+  `abs(rnorm(mean, sd))` per pixel: that made ~63% of pixels clear the
+  floor vs 13-14% of real pixels (peaks included).
 - **Log-normal fits for sigma and intensity**: right-skewed, positive-only
   quantities that empirically match the data.
 - **`norm_clamp = 10` safety bound** on normalized synthetic pixels: rare
@@ -246,7 +265,12 @@ raw .xls -> read_dms_file -> load_dms_directory  (returns samples + y)
    end every transform with `validate_peak_params()`. Also use
    `pp[["n_peaks"]]`, not `pp$n_peaks` — `$` partially matches
    `n_peaks_detected` when `n_peaks` is absent.
-6. **R session crashes during long pretrain runs** on Apple Silicon —
+6. **Named scalars break `x["name"]` lookups** — `centers[j, 1]` carries
+   the column name `"r"`, so `c(rt = r_hi - r_lo + 1)` was named
+   `"rt.r"` and `w["rt"]` was always `NA`: before 0.1.0 every peak width
+   silently came from the fallback path. Use `[[ ]]` on named results
+   and strip names from indices (`as.integer()`).
+7. **R session crashes during long pretrain runs** on Apple Silicon —
    sometimes due to memory pressure or MPS issues. Mitigations:
    `gc()` between epochs, every-epoch save, `resume_from` for recovery.
 

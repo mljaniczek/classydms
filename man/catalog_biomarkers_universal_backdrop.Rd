@@ -30,7 +30,7 @@ compounds present across all sources.}
 
 \item{biomarker_min_prevalence}{Minimum catalog prevalence for a
 non-anchor compound to be eligible as a biomarker. Default \code{0.05}
-— screens out ultra-rare compounds that may be jitter artifacts.}
+-- screens out ultra-rare compounds that may be jitter artifacts.}
 
 \item{min_intensity_quantile}{Intensity quantile threshold applied
 to the compound's median observed intensity. Default \code{0.95}.}
@@ -61,7 +61,7 @@ overrides, providing the classifier signal.
 }
 \details{
 Non-biomarker, non-anchor compounds keep their catalog empirical
-prevalence (heterogeneous — some rare, some moderately common).
+prevalence (heterogeneous -- some rare, some moderately common).
 
 Biomarkers are picked from BELOW the anchor threshold so the signal
 stands out against the invariant backdrop. Filtering to top

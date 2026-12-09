@@ -25,7 +25,8 @@ generate_one_synthetic(
 
 \item{H, W}{Output image dimensions.}
 
-\item{add_noise}{If TRUE, add spatially-varying background noise.}
+\item{add_noise}{If TRUE, add background noise drawn from
+\code{params$noise} (see \code{\link[=estimate_peak_params]{estimate_peak_params()}}).}
 
 \item{size_jitter}{Per-peak random log-normal scale factor SD for size
 diversity. Default \code{0.15} (multiplicative variation of roughly
@@ -60,15 +61,41 @@ independent index is drawn. \code{"marginal"} reverts to independent
 log-normal draws for each attribute (the pre-\code{attribute_mode}
 behavior; wider peaks and higher intensity are uncorrelated).}
 
-\item{noise_scale}{Multiplier applied to \code{params$noise$sd} at
-generation time. Default \code{1.0} uses the estimated real-cohort
-noise level. Larger values corrupt the input more aggressively,
+\item{noise_scale}{Multiplier on the background noise values at
+generation time: the non-zero values of the zero-inflated noise
+model (not the share of pixels that are non-zero), or the SD for
+legacy \code{params} that carry only \code{noise$mean} / \code{noise$sd}.
+Default \code{1.0} uses the estimated real-cohort noise level. Larger values corrupt the input more aggressively,
 which is a useful regularization knob for the denoising
 autoencoder (Vincent et al. 2008): too little corruption lets
 the encoder pass the input through with minimal compression;
 too much destroys the signal. A typical sweep is
 \code{noise_scale = c(1, 3, 5, 10)}, looking at real-validation MSE
 for the sweet spot.}
+
+\item{peak_shape}{One of \code{"gaussian"} (default), \code{"emg"}, or
+\code{"mix"}. Selects the per-peak shape family:
+\itemize{
+\item \code{"gaussian"} -- symmetric Gaussian on both axes. Preserves
+previous behavior exactly.
+\item \code{"emg"} -- bi-Gaussian along RT (symmetric on the left of the
+peak center, tail-stretched on the right). CV stays symmetric.
+Approximates the asymmetric shape of real GC peaks (sharp
+leading edge, gentle trailing edge). Tau (right-side widening
+factor) drawn per peak from \code{emg_tau_range}.
+\item \code{"mix"} -- per peak, Bernoulli(\code{emg_mix_prob}) picks EMG;
+otherwise Gaussian. Gives a natural mix of symmetric and
+asymmetric peaks per sample. Recommended when transitioning
+from pure-Gaussian to EMG since real cohorts have both.
+}}
+
+\item{emg_tau_range}{Length-2 numeric range for the EMG tau
+parameter (right-side sigma widening factor). Default
+\code{c(0.2, 0.8)} corresponds to right side 20-80\% wider than left.
+Drawn per peak uniformly.}
+
+\item{emg_mix_prob}{Probability of EMG shape per peak in \code{"mix"}
+mode. Default \code{0.3}.}
 }
 \value{
 List with \code{clean} and \code{noisy} matrices (\code{clean == noisy} if

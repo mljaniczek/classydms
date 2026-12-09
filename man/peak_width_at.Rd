@@ -10,29 +10,38 @@ peak_width_at(
   c0,
   frac_height = 0.5,
   eps = 0,
-  max_radius_rt = Inf,
-  max_radius_cv = Inf
+  max_radius_rt = 30L,
+  max_radius_cv = 10L
 )
 }
 \arguments{
 \item{Z}{Intensity matrix.}
 
-\item{r0, c0}{Peak center indices (1-based).}
+\item{r0, c0}{Peak apex indices (1-based).}
 
 \item{frac_height}{Fraction of peak height defining the width boundary
 (default 0.5, i.e., FWHM).}
 
-\item{eps}{Floor below which intensities are treated as zero.}
+\item{eps}{Apex floor: apexes at or below it give \code{NA} widths.}
 
-\item{max_radius_rt, max_radius_cv}{Maximum walk distance per axis.}
+\item{max_radius_rt, max_radius_cv}{Furthest a crossing is searched for
+on each side of the apex, in pixels (defaults 30 rows, 10 columns).}
 }
 \value{
-Named numeric vector with \code{rt} and \code{cv} widths in pixels.
+Named numeric vector \code{c(rt = , cv = )} of widths in pixels.
 }
 \description{
-Scans outward from a peak center along rows and columns until the
-intensity drops below \code{frac_height} times the center value, returning
-the width in pixels along each axis. Bounded by \verb{max_radius_*} to prevent
-walking into adjacent peaks.
+Walks outward from a peak apex along its row and column until the
+intensity first drops below \code{frac_height} times the apex value, and
+interpolates the crossing between the last pixel at or above that
+level and the first one below it (in log intensity, which is exact
+for a Gaussian flank; linearly when the outer pixel is zero). The width along each axis is
+the distance between its two crossings, in (fractional) pixels.
+}
+\details{
+A side has no crossing, and the width on that axis is \code{NA}, when the
+walk reaches the image edge or \verb{max_radius_*} pixels first, or meets a
+pixel taller than the apex (the profile runs into a taller peak). \code{NA}
+means "not measurable", never a substitute width.
 }
 \keyword{internal}
